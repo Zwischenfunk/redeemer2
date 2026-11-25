@@ -9,7 +9,7 @@ oder Produktion. Alle Werte und Daten sind synthetisch.
 | Befehl | Wirkung |
 |---|---|
 | `make rewrite-up` | Baut das PHP-8.4-Image, installiert `composer.lock` nach `app/vendor/` (eigener Container mit Netz), startet nginx/PHP-FPM, PostgreSQL 13, OpenLDAP und Mailpit und wartet auf „healthy“. |
-| `make rewrite-test` | Startet bei Bedarf den Stack und führt die komplette PHPUnit-Suite aus (`stack` + `http`). |
+| `make rewrite-test` | Startet bei Bedarf den Stack und führt die komplette PHPUnit-Suite aus (`mailbox` + `stack` + `http`). |
 | `make rewrite-probe` | Nur die Suite `stack`: Seeds, DB, LDAP, Mailpit, kein Egress. Das ist die Probe für den späteren CI-Stack. |
 | `make rewrite-lint` | `composer validate --strict`, PHP-/Twig-/YAML-Lint, PHPStan (Level 6, `app/phpstan.neon.dist`) und actionlint (Image per Digest gepinnt). |
 | `make rewrite-audit` | `composer audit --locked` gegen das Lockfile (braucht Internet, läuft im Container `composer`). |
@@ -74,7 +74,7 @@ Controller prüfen `ROLE_MEMBER`, `ROLE_ADMIN` oder `ROLE_SUPERUSER` serverseiti
 privilegierten SQL-Rollen gewinnt ID 1 wie im Referenzstand; gemeinsame Aktionen prüfen Admin **oder**
 Superuser. Fachliche Objektberechtigungen prüfen zusätzlich die effektive ID; ein Menüpunkt ist kein
 Berechtigungsnachweis. Mitglieder-/Identitätswechsel (#6), Nodes (#7), Mailboxstatus (#8) und Geräte (#9)
-nutzen diesen Vertrag; Mitglieder und Identitätswechsel gibt es seit #6, Nodes seit #7, die übrigen Aktionen folgen.
+nutzen diesen Vertrag; Mitglieder und Identitätswechsel gibt es seit #6, Nodes seit #7, den Mailboxstatus seit #8, die übrigen Aktionen folgen.
 
 Der Browser-Login verwendet die an die Session gebundene Formular-CSRF-Prüfung zusätzlich zum
 Legacy-Cookie `CSRFtoken`. Nur nach LDAP- und SQL-Abgleich wird `member_login` ausgeführt und der
@@ -102,10 +102,60 @@ Legacy-Cookie `CSRFtoken`. Nur nach LDAP- und SQL-Abgleich wird `member_login` a
 Run the GPS form conversion check from the repository root with `node --test app/tests/Js/nodes.test.cjs`.
 It uses the Node.js standard library and does not need the database or additional packages.
 
-## Mutierende Tests (#6, #7)
+## Mailboxprüfung (#8)
 
-Tests, die Mitglieder oder Nodes ändern, erweitern `tests/Http/HttpStackTestCase` (Node-Tests über `NodeTestCase`): Es
-sichert `members`, `members_roles`, `nodes`, die Sequenzen `members_id_seq` und `nodes_id_seq` und alle
+Browser (`POST /wien/mailbox-status`) und CLI (`php bin/console app:mailbox:verify`) liefern den Status aus der Session
+(5 Minuten) oder aus `verify` (30 Tage); sonst fragt die Sonde den MX-Server der Adresse per SMTP (`RCPT TO`, nie `DATA`).
+Vertrag, Codes und Abweichungen vom Original: `paritaet.md` Abschnitt 7.4.
+
+**Isolation.** Kein Test spricht mit einem echten Empfängerserver.
+
+* Der Stack hat keinen Egress (`NoEgressTest`), DNS schlägt sofort fehl. Zusätzlich verweigert `PublicNetworkGuard` Loopback-,
+  private und andere nicht öffentliche Ziele, bevor ein Socket entsteht. Es gibt keinen Schalter, der das für Tests aufhebt;
+  `StreamSmtpConnectorTest` startet einen Loopback-Listener und prüft, dass nie eine Verbindung eintrifft.
+* Protokoll, Cache-Reihenfolge, Fristen und Fehlerfälle laufen gegen Skript-Fakes (`tests/Mailbox/Support`) hinter den Schnittstellen
+  `SmtpConnector`, `MxResolver`, `VerifyCache`, `ShortTermState` und `Psr\Clock\ClockInterface`. Der echte Verbindungsweg zu
+  öffentlichen Mailservern ist deshalb nicht testbar; er läuft zum ersten Mal beim Cutover (O-5).
+* Die HTTP-Tests gehen durch nginx und PHP-FPM mit `APP_ENV=prod`, also durch die echte Sonde. Eine Adresse unter `nxdomain.invalid`
+  ergibt dort deterministisch `994` („kein MX“) und kommt beim zweiten Aufruf als Cache-Treffer zurück.
+* `MAIL_FROM` ist zugleich Absender (`MAIL FROM`) und HELO-Name der Sonde.
+
+**Tests ausführen.**
+
+* `make rewrite-test` führt alles aus. Nur die reinen Unit-Tests der Sonde (`tests/Mailbox`, kein Stack, kein Netz):
+  `docker compose -p redeemer-rewrite -f compose.rewrite.yaml --profile tools run --rm --no-deps tools vendor/bin/phpunit --testsuite mailbox`.
+* Suite `stack`: `DbalVerifyCacheTest` (echtes PostgreSQL), `MailboxCommandTest` (CLI mit dem echten Container) und `SessionLockTest`
+  (die Session wird vor der Sonde freigegeben). Der letzte braucht ein beschreibbares `SESSION_SAVE_PATH`: im lokalen Stack das
+  Session-Volume, im CI-Job ein eigenes Verzeichnis. Suite `http`: `MailboxStatusTest` (Methode, Rechte, CSRF, Eingabe, Cache, `994`),
+  `MailboxStatusPagesTest` (Fragment auf Startseite, Profil und Suche) und `VerifyRestoreTest`.
+* Stack-Tests nutzen den gebooteten Kernel weiter. Ein zweites `bootKernel()` in einem Helfer öffnet eine neue Verbindung, die die
+  Zeilen der laufenden Test-Transaktion nicht sieht und an deren Sperren blockiert; `MailboxCommandTest` nimmt `getContainer()` und
+  `new Application(self::$kernel)`.
+* Das Browser-Skript prüft `node --test app/tests/Js/nodes.test.cjs app/tests/Js/mailbox-status.test.cjs` mit Fake-DOM und
+  gefälschtem `fetch`. Es läuft damit in keinem echten Browser.
+
+**`verify` wiederherstellen.** Die Prüfung schreibt `verify` über den Webserver, also außerhalb jeder Test-Transaktion.
+`HttpStackTestCase` sichert die Tabelle in `setUp` und stellt sie in `tearDown` wieder her (`VerifyRestoreTest`), sonst bricht
+`SeedDigestTest`. Tests, die nur `verify` in der Datenbank prüfen, nutzen `rollingBack`.
+
+**Demo im Stack.** Nach `make rewrite-up` zeigt ein echter CLI-Lauf den Vertrag (Argumente `<email> [<id> [<debug> [<forcesmtp>]]]`
+wie beim Original, eine JSON-Zeile auf stdout, Exit-Code 0, Debug-Ausgabe auf stderr):
+
+```sh
+docker compose -p redeemer-rewrite -f compose.rewrite.yaml --profile tools run --rm tools php bin/console app:mailbox:verify nobody@nxdomain.invalid 17
+{"mail":"nobody@nxdomain.invalid","code":"994","formatvalidation":true,"verbose":"MX records not found or an error occurred","id":"17","ca":"0"}
+```
+
+Der Lauf speichert eine Zeile in `verify`. Ein zweiter Lauf liefert sie als Cache-Treffer
+(`"verbose":"<TT.MM.JJJJ>: MX records not found or an error occurred"`), ein Lauf mit `17 0 1` fragt trotzdem neu.
+Im Browser (`http://127.0.0.1:18480/wien/`, Login siehe oben) füllt `assets/mailbox-status.js` jedes `data-mail-status`-Element auf
+Startseite, Profil und Suche; im Stack zeigt jede ungeprüfte Adresse „kein MX-Eintrag“. Auch das schreibt `verify` (die abgelaufene
+Seed-Zeile von `testuser@example.test` wird überschrieben): nach solchen Versuchen `make rewrite-down`, sonst bricht `SeedDigestTest`.
+
+## Mutierende Tests (#6, #7, #8)
+
+Tests, die Mitglieder, Nodes oder den Mailbox-Cache ändern, erweitern `tests/Http/HttpStackTestCase` (Node-Tests über `NodeTestCase`): Es
+sichert `members`, `members_roles`, `nodes`, `verify`, die Sequenzen `members_id_seq` und `nodes_id_seq` und alle
 LDAP-`posixAccount`-Einträge und stellt sie in `tearDown` mit abgeschalteten Triggern wieder her; Mailpit wird vorher
 geleert. `devices`, `ips` und `ip6` werden nicht wiederhergestellt (#9 ergänzt `TABLES`, abhängige Tabellen zuerst); bis
 dahin dürfen Tests sie nur in einer zurückgerollten Transaktion ändern, sonst bricht `SeedDigestTest`. Kein Seed-Mitglied
@@ -147,7 +197,9 @@ unbestätigt (Test-Seed von portal.funkfeuer.at). Die echten Namen liefert `SELE
   `getnextfreeip` sortiert die varchar-Spalte als Text: `insertdevice` vergibt zuerst `10.12.0.10`, nicht `10.12.0.4`.
 * Übergabevorschläge sind Node-Zeilen mit negativer ID und `name` = ID als Text: -1 lädt Mitglied 6 als Tech-C von
   Node 1 ein; -2 übergibt Node 2 an Mitglied 7, der bisherige Eigentümer 4 bleibt Tech-C.
-* Mailbox-Cache `verify`: `hash` = `md5(E-Mail)`; Seed für `testuser@example.test` (Code 250).
+* Mailbox-Cache `verify`: `hash` = `md5(E-Mail)`; Seed für `testuser@example.test` (Code 250, `ca` 550, Stand 2026-01-02). Die
+  Zeile ist älter als 30 Tage und damit abgelaufen: Die Mailboxprüfung fragt neu und überschreibt sie. Tests, die ein Ergebnis
+  brauchen, legen eigene Zeilen an oder nehmen `…@nxdomain.invalid` (siehe „Mailboxprüfung (#8)“).
 * LDAP-Benutzer haben die ObjectClasses `top`, `posixAccount`, `inetOrgPerson`, `organizationalPerson`, `person`.
   Das Original legt neue Konten mit `uidNumber`/`gidNumber` -1 und `homeDirectory` `/home/<nick>` an und findet
   sie für Änderungen und Löschen über `uidNumber`.
@@ -187,8 +239,9 @@ Bestätigter Originalvertrag, abgesichert durch `OriginalContractTest`:
   Routinenparameter mit `ParameterType::BOOLEAN`, `0`/`1` oder `'f'`/`'t'` übergeben.
 * Weitere Hinweise aus dem Portal-Repository (Konfigurationsstandards, noch nicht umgesetzt): `MAX_642` = 1 (Admins
   unbegrenzt), Gerätenamen `a-z0-9-` bis 25 Zeichen, IPv6-Netze `2a02:61:0:ff::/64` (EUI-64) und `2a02:61:0:ee::/80`
-  (v642), `V642_IPV4_NET` `185.194.20.0/20`. Die Mailprüfung braucht ausgehenden Port 25 (Fehlercodes 994–998 werden
-  nicht gecacht). Das Dienstkonto braucht in LDAP Suche, Anlegen, Ändern und Löschen und in der DB `EXECUTE` auf die
+  (v642), `V642_IPV4_NET` `185.194.20.0/20`. Die Mailprüfung braucht ausgehenden Port 25 (die Sonde versucht danach 587).
+  Laut Portal-Repository werden die Fehlercodes 994–998 nicht gecacht; der Referenzstand und damit #8 speichern Verbindungsfehler
+  30 Tage (`paritaet.md` Abschnitt 7.4). Das Dienstkonto braucht in LDAP Suche, Anlegen, Ändern und Löschen und in der DB `EXECUTE` auf die
   Routinen sowie Schreibrechte auf `nodes`, `devices`, `ip6`, `members_roles` und `verify`.
   Die `uidNumber` setzt das Legacy-PHP selbst: `LDAP::assign_member_id` schreibt nach `insertmember` `uidNumber` und
   `gidNumber` = `members.id`. Das Portal tut das nicht und lässt `-1` stehen (siehe O-7).
@@ -198,7 +251,9 @@ Bestätigter Originalvertrag, abgesichert durch `OriginalContractTest`:
 Der CI-Job startet PostgreSQL 13, OpenLDAP und Mailpit mit den Dateien aus `docker/rewrite/` (`db/00`–`02`, `ldap/seed.ldif`),
 setzt die Variablen oben und führt in `app/` `composer install` und `vendor/bin/phpunit --testsuite stack` aus. Die
 Suite `stack` ist die Probe: Sie prüft PostgreSQL 13, Rollen-IDs, Pools, DBAL-Routinen und Originalvertrag, LDAP-Suche, -Bind und -Schreibrechte,
-`uidNumber`↔`members.id`, Mailversand nach Mailpit, Seed-Summen und fehlenden Egress. Ohne den internen Netzwerk-Schutz
+`uidNumber`↔`members.id`, Mailversand nach Mailpit, Seed-Summen und fehlenden Egress. Seit #8 gehören der `verify`-Cache auf PostgreSQL
+(`DbalVerifyCacheTest`), der CLI-Lauf `MailboxCommandTest` und `SessionLockTest` dazu; der letzte braucht ein beschreibbares
+`SESSION_SAVE_PATH`. Ohne den internen Netzwerk-Schutz
 des lokalen Stacks muss der CI-Job die Egress-Sperre selbst sicherstellen (`NoEgressTest`). Die Suite `http` braucht
 zusätzlich nginx/PHP-FPM wie in `compose.rewrite.yaml`.
 
