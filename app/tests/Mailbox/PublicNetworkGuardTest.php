@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\IpUtils;
 /** PAR-MAIL-04: the probe never dials a private, loopback, link-local, reserved or transition-mechanism address. */
 final class PublicNetworkGuardTest extends TestCase
 {
-    /** The deny list as the research memo states it (RFC references there); typed again here on purpose. */
+    /** The deny list of the IANA special-purpose registries, typed again here on purpose so a change of the class shows up as a failing test. */
     private const DENIED_BLOCKS = [
         '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12',
         '192.0.0.0/24', '192.0.2.0/24', '192.88.99.0/24', '192.168.0.0/16', '198.18.0.0/15',
