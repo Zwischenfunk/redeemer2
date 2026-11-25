@@ -18,7 +18,7 @@
     const RUNNING = ['pending', '…', 'Prüfung läuft'];
     const MALFORMED = ['error', '⚠', 'falsches Format'];
     const UNKNOWN = ['neutral', '?', 'unbekannter Status'];
-    const CATCH_ALL = ['warn', '⚠', 'verifiziert, CatchAll erkannt'];
+    const CATCH_ALL = ['ok', '⚠', 'verifiziert, CatchAll erkannt']; // like the legacy script: only the symbol warns, the colour stays that of 250
     const FAILURES = {
         login: ['neutral', '?', 'Anmeldung erforderlich'],
         token: ['neutral', '?', 'Sitzung ungültig, Seite neu laden'],

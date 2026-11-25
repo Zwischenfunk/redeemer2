@@ -138,7 +138,7 @@ const states = (element) => `${element.className}|${element.textContent}`;
 /** PAR-MAIL-02 */
 const OUTCOMES = [
     ['250', '0', 'ok', '✔ erfolgreich verifiziert'],
-    ['250', '250', 'warn', '⚠ verifiziert, CatchAll erkannt'],
+    ['250', '250', 'ok', '⚠ verifiziert, CatchAll erkannt'],
     ['450', '0', 'ok', '! Greylisting, vermutlich in Ordnung'],
     ['451', '0', 'ok', '! Greylisting, vermutlich in Ordnung'],
     ['452', '0', 'ok', '! Greylisting, vermutlich in Ordnung'],
