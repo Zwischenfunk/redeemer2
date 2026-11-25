@@ -1,0 +1,169 @@
+<?php
+
+namespace App\Mailbox;
+
+use Psr\Log\LoggerInterface;
+
+/**
+ * Asks the mail host of a recipient whether it accepts the recipient, the way the legacy verifier did:
+ * greeting, HELO, MAIL FROM, a made-up recipient (to spot catch-all domains), RSET, MAIL FROM, the real recipient, QUIT.
+ * It never sends a message. The caps and time limits below keep one probe small and short, whatever a server does.
+ */
+final class SmtpRecipientProbe implements RecipientProbe
+{
+    /** Ports per address: the MX port first, then submission, which some hosts answer when port 25 is closed. */
+    private const PORTS = [25, 587];
+
+    /** Connection attempts per probe over all hosts, addresses and ports. */
+    private const MAX_CONNECTS = 6;
+
+    private const CONNECT_SECONDS = 5.0;
+
+    /** Time for all connection attempts and the dialogue together. The DNS lookups come before and do not count. */
+    private const TOTAL_SECONDS = 30.0;
+
+    /** Local part of the made-up recipient. A host that accepts it accepts every recipient (catch-all). */
+    private const CATCH_ALL_LOCAL_PART = 'inval-email.test-verify';
+
+    /** Replies to MAIL FROM that end the probe: 421 (service busy, often greylisting) and 550 (sender refused). */
+    private const SENDER_REFUSED = ['421', '550'];
+
+    private readonly string $sender;
+
+    private readonly string $heloName;
+
+    private readonly \Closure $monotonicNs;
+
+    /**
+     * @param string $sender plain e-mail address for MAIL FROM; its domain is the name sent in HELO
+     * @param \Closure(): int|null $monotonicNs monotonic clock in nanoseconds; tests replace it
+     */
+    public function __construct(
+        private readonly MxResolver $resolver,
+        private readonly SmtpConnector $connector,
+        string $sender,
+        private readonly LoggerInterface $logger,
+        ?\Closure $monotonicNs = null,
+    ) {
+        $address = MailboxAddress::parse($sender) ?? throw new \InvalidArgumentException('The probe sender must be a plain e-mail address.');
+        $this->sender = $address->value;
+        $this->heloName = $address->domain;
+        $this->monotonicNs = $monotonicNs ?? static fn (): int => (int) hrtime(true); // the real clock
+    }
+
+    public function probe(MailboxAddress $address, ?\Closure $trace = null): ProbeResult
+    {
+        $emit = null === $trace
+            ? static function (string $line): void {} // nobody listens
+            : static function (string $line) use ($trace): void { // listeners only see clean lines
+                $trace(ReplyText::clean($line));
+            };
+        $result = $this->run($address, $emit);
+        $this->logger->info('Mailbox probe finished', ['domain' => $address->domain, 'code' => $result->code]);
+
+        return $result;
+    }
+
+    /** @param \Closure(string): void $emit */
+    private function run(MailboxAddress $address, \Closure $emit): ProbeResult
+    {
+        $routes = $this->resolver->resolve($address->domain);
+        if ($routes->failed()) {
+            return new ProbeResult($routes->failureCode, ReplyText::clean($routes->failureText));
+        }
+
+        $deadlineNs = ($this->monotonicNs)() + (int) (self::TOTAL_SECONDS * 1_000_000_000);
+        $reason = 'no mail host could be tried';
+        $connects = 0;
+        foreach (self::targets($routes) as [$host, $ip, $port]) {
+            $remainingNs = $deadlineNs - ($this->monotonicNs)();
+            if ($remainingNs <= 0) {
+                $reason = 'the time limit was reached';
+                break;
+            }
+            if (++$connects > self::MAX_CONNECTS) {
+                break;
+            }
+            $emit(sprintf('connect %s:%d (%s)', $ip, $port, $host->name));
+            try {
+                $session = $this->greeted($ip, $port, $remainingNs, $deadlineNs, $emit);
+            } catch (SmtpFailure $failure) {
+                $reason = $failure->getMessage();
+                $emit('failed: '.$reason);
+                continue;
+            }
+
+            return $this->dialogue($session, $address);
+        }
+
+        return new ProbeResult('998', ReplyText::clean('All connection attempts failed: '.$reason));
+    }
+
+    /** @return \Generator<int, array{MailHost, string, int}> host, address and port to try, in dial order */
+    private static function targets(MailRoutes $routes): \Generator
+    {
+        foreach (array_slice($routes->hosts, 0, MailRoutes::MAX_HOSTS) as $host) {
+            foreach (array_slice($host->ips, 0, MailRoutes::MAX_ADDRESSES_PER_HOST) as $ip) {
+                foreach (self::PORTS as $port) {
+                    yield [$host, $ip, $port];
+                }
+            }
+        }
+    }
+
+    /**
+     * @param \Closure(string): void $emit
+     *
+     * @throws SmtpFailure when the connection fails or the server does not greet with 220
+     */
+    private function greeted(string $ip, int $port, int $remainingNs, int $deadlineNs, \Closure $emit): SmtpSession
+    {
+        $channel = $this->connector->connect($ip, $port, min(self::CONNECT_SECONDS, $remainingNs / 1_000_000_000));
+        $session = new SmtpSession($channel, $this->monotonicNs, $deadlineNs, $emit);
+        try {
+            $greeting = $session->reply();
+            if ('220' !== $greeting->code) {
+                throw new SmtpFailure('the server did not greet with 220: '.ReplyText::limit($greeting->line(), 80));
+            }
+        } catch (SmtpFailure $failure) {
+            $channel->close();
+            throw $failure;
+        }
+
+        return $session;
+    }
+
+    private function dialogue(SmtpSession $session, MailboxAddress $address): ProbeResult
+    {
+        $catchAll = '0';
+        try {
+            // The legacy verifier read the replies to HELO, RSET and the second MAIL FROM but never looked at them.
+            $session->send('HELO '.$this->heloName);
+            $session->reply();
+            $session->send('MAIL FROM:<'.$this->sender.'>');
+            $sender = $session->reply();
+            if (in_array($sender->code, self::SENDER_REFUSED, true)) {
+                return $this->result($sender, '0');
+            }
+
+            $session->send('RCPT TO:<'.self::CATCH_ALL_LOCAL_PART.'@'.$address->domain.'>');
+            $catchAll = $session->reply()->code;
+            $session->send('RSET');
+            $session->reply();
+            $session->send('MAIL FROM:<'.$this->sender.'>');
+            $session->reply();
+            $session->send('RCPT TO:<'.$address->value.'>');
+
+            return $this->result($session->reply(), $catchAll);
+        } catch (SmtpFailure $failure) {
+            return new ProbeResult('999', ReplyText::clean('failed: '.$failure->getMessage()), $catchAll);
+        } finally {
+            $session->end();
+        }
+    }
+
+    private function result(SmtpReply $reply, string $catchAll): ProbeResult
+    {
+        return new ProbeResult($reply->code, ReplyText::clean($reply->line()), $catchAll);
+    }
+}
