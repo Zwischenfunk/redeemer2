@@ -179,6 +179,19 @@ final class MailboxStatusTest extends HttpStackTestCase
         );
     }
 
+    /** PAR-MAIL-01: the legacy script let every member force a new probe with `f=1`; the browser endpoint has no such switch */
+    public function testNoParameterForcesANewProbe(): void
+    {
+        (new DbalVerifyCache($this->db()))->store('cached@example.test', '250', '550', '250 2.1.5 Ok');
+
+        foreach (['f', 'force', 'forcesmtp'] as $name) {
+            $answer = $this->json($this->ask($this->loggedIn('testuser'), ['m' => 'cached@example.test', $name => '1']));
+
+            self::assertSame('250', $answer['code'], $name);
+            self::assertSame('250', (string) $this->stored('cached@example.test')['code'], $name);
+        }
+    }
+
     /** PAR-MAIL-03: a failed lookup in the stack is stored like any other answer (legacy behaviour) */
     public function testUnknownMailHostIsCode994AndStored(): void
     {
