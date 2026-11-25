@@ -179,6 +179,17 @@ final class MailboxStatusTest extends HttpStackTestCase
         );
     }
 
+    /** PAR-MAIL-01: the legacy path `verifymail.php` is not mapped (A-6, A-8) */
+    public function testLegacyPathIsGone(): void
+    {
+        $browser = $this->loggedIn('testuser');
+        $token = $this->token($browser);
+
+        self::assertSame(404, $browser->post('/verifymail.php?id=mail-3', ['m' => self::UNKNOWN_DOMAIN, 'i' => 'mail-3', '_csrf_token' => $token])->getStatusCode());
+        self::assertSame(404, $browser->get('/verifymail.php?m=someone%40nxdomain.invalid&i=mail-3')->getStatusCode());
+        self::assertNull($this->stored(self::UNKNOWN_DOMAIN));
+    }
+
     /** PAR-MAIL-01: the legacy script let every member force a new probe with `f=1`; the browser endpoint has no such switch */
     public function testNoParameterForcesANewProbe(): void
     {
