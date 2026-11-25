@@ -11,7 +11,8 @@ use Symfony\Component\Ldap\Adapter\ExtLdap\UpdateOperation;
 
 /**
  * Tests that mutate members or nodes: the HTTP stack, PostgreSQL and LDAP are shared, so every test restores
- * members, members_roles, nodes, their id sequences and all LDAP entries to the state it started from.
+ * members, members_roles, nodes, verify, their id sequences and all LDAP entries to the state it started from.
+ * (The mailbox check writes `verify` through the web server, outside any test transaction.)
  */
 abstract class HttpStackTestCase extends StackTestCase
 {
@@ -26,6 +27,8 @@ abstract class HttpStackTestCase extends StackTestCase
     private array $sequences = [];
     /** @var list<array<string, mixed>> */
     private array $memberRoles = [];
+    /** @var list<array<string, mixed>> */
+    private array $verify = [];
     /** @var array<string, array<string, list<string>>> */
     private array $directory = [];
 
@@ -37,6 +40,7 @@ abstract class HttpStackTestCase extends StackTestCase
             $this->sequences[$table] = $db->fetchAssociative('SELECT last_value, is_called FROM '.$table.'_id_seq');
         }
         $this->memberRoles = $db->fetchAllAssociative('SELECT * FROM members_roles ORDER BY id_roles, id_members');
+        $this->verify = $db->fetchAllAssociative('SELECT * FROM verify ORDER BY hash');
         foreach ($this->bindAsService()->query($this->baseDn(), '(objectClass=posixAccount)')->execute() as $entry) {
             $this->directory[$entry->getDn()] = $entry->getAttributes();
         }
@@ -63,6 +67,10 @@ abstract class HttpStackTestCase extends StackTestCase
             }
             foreach ($this->memberRoles as $row) {
                 $db->executeStatement('INSERT INTO members_roles (id_roles, id_members) VALUES (?, ?)', [$row['id_roles'], $row['id_members']]);
+            }
+            $db->executeStatement('DELETE FROM verify');
+            foreach ($this->verify as $row) {
+                $db->executeStatement('INSERT INTO verify (hash, last_checked, code, ca, text) VALUES (?, ?, ?, ?, ?)', [$row['hash'], $row['last_checked'], $row['code'], $row['ca'], $row['text']]);
             }
             $db->commit();
         } catch (\Throwable $e) {
