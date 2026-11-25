@@ -58,6 +58,32 @@ final class MemberProfileTest extends HttpStackTestCase
         self::assertSame(['Uli User'], $this->ldapEntry('testuser')['cn']);
     }
 
+    /** PAR-MAIL-05 */
+    public function testSavingNeverProbesTheAddress(): void
+    {
+        $verified = $this->db()->fetchOne('SELECT count(*) FROM verify');
+        $browser = $this->loggedIn('testuser');
+        $values = $this->formValues($browser);
+        $values['email'] = 'nobody@nxdomain.invalid'; // the status of this address is 994 (no mail host), and saving must not care
+        $response = $browser->post($this->url(), $values);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('nobody@nxdomain.invalid', $this->row(3)['email']);
+        self::assertSame($verified, $this->db()->fetchOne('SELECT count(*) FROM verify'));
+    }
+
+    /** PAR-MAIL-05 */
+    public function testRejectedFormShowsTheStatusOfTheTypedAddress(): void
+    {
+        $browser = $this->loggedIn('testuser');
+        $values = $this->formValues($browser);
+        $values['email'] = 'nobody@';
+        $response = $browser->post($this->url(), $values);
+
+        self::assertSame(422, $response->getStatusCode());
+        self::assertStringContainsString('data-mail-status data-member-id="3" data-address="nobody@" data-input="f-email"', $response->getContent(false));
+    }
+
     public function testMemberChangesOwnPasswordWithConfirmation(): void
     {
         $browser = $this->loggedIn('testuser');

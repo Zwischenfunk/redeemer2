@@ -21,7 +21,7 @@
                         <td><a href="{{ path('app_home', {section: 'member', action: 'update', id: row.id}) }}">{{ row.id }}</a></td>
                         <td>{{ row.nickname }}</td>
                         <td>{{ row.firstname }} {{ row.lastname }}</td>
-                        <td>{{ row.email }} <span data-mail-status data-member-id="{{ row.id }}" data-address="{{ row.email }}"></span></td>
+                        <td>{{ row.email }} {% include '_mailbox_status.html.twig' with {address: row.email, id: row.id} only %}</td>
                         <td>
                             {% if mayDelete and row.nodes + row.techc == 0 and (state == '' or state == 5) and row.id >= 2 %}
                                 <a href="{{ path('app_home', {section: 'member', action: 'delete', id: row.id}) }}" data-action="delete">Löschen</a>
@@ -42,5 +42,6 @@
                 {% endfor %}
             </tbody>
         </table>
+        {% if rows %}<script src="{{ asset('assets/mailbox-status.js') }}" defer></script>{% endif %}
     {% endif %}
 {% endblock %}

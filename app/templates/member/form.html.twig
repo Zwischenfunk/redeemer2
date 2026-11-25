@@ -23,6 +23,7 @@
                 {% if field in editable %}
                     <dd>
                         <input id="f-{{ field }}" name="{{ field }}" value="{{ member[field] }}" {{ errors[field] is defined ? 'aria-invalid="true"' }}>
+                        {% if field == 'email' %}{% include '_mailbox_status.html.twig' with {address: member.email, id: id, input: 'f-email'} only %}{% endif %}
                         {% if errors[field] is defined %}<span class="error">{{ errors[field] }}</span>{% endif %}
                     </dd>
                 {% else %}
@@ -71,7 +72,5 @@
             <button type="submit">Transform me to {{ member.nickname }}</button>
         </form>
     {% endif %}
-    {% if not insert %}
-        <span data-mail-status data-member-id="{{ id }}" data-address="{{ member.email }}"></span>
-    {% endif %}
+    <script src="{{ asset('assets/mailbox-status.js') }}" defer></script>
 {% endblock %}
