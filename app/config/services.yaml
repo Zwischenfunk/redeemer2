@@ -17,6 +17,8 @@ services:
             - '../src/Security/MemberIdentity.php'
             - '../src/Member/{Actor,Profile,Permission,Outcome,Status,SearchFilter,Denied,NotFound,BackendFailure}.php'
             - '../src/Node/{Node,Proposal,ProposalKind,Rejected}.php'
+            # Value classes, helpers and objects that exist once per request or per connection are no services.
+            - '../src/Mailbox/{CachedVerdict,MailboxAddress,MailboxStatus,MailHost,MailRoutes,ProbeResult,ReplyText,SessionShortTermState,ShortTermResult,SmtpFailure,SmtpReply,SmtpSession,StreamSmtpChannel}.php'
 
     App\Security\BrowserAuthenticator:
         arguments:
@@ -46,6 +48,11 @@ services:
     App\Member\RoleDelegation:
         arguments:
             $definitions: '%env(json:USER_ROLES)%'
+
+    # MAIL FROM and the HELO name of the mailbox probe come from configuration, never from a request.
+    App\Mailbox\SmtpRecipientProbe:
+        arguments:
+            $sender: '%env(MAIL_FROM)%'
 
     App\Web\PasswordResetPages:
         arguments:
