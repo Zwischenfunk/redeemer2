@@ -129,4 +129,19 @@ final class MailboxStatusPagesTest extends HttpStackTestCase
             self::assertStringNotContainsString('mailbox-status', $browser->get($path)->getContent(), $path);
         }
     }
+
+    public function testScriptAndStatesAreServedByNginx(): void
+    {
+        $browser = $this->loggedIn('testuser');
+
+        $script = $browser->get('/assets/mailbox-status.js');
+        self::assertSame(200, $script->getStatusCode());
+        self::assertStringContainsString('javascript', $script->getHeaders()['content-type'][0]);
+        self::assertStringContainsString('[data-mail-status]', $script->getContent());
+
+        $styles = $browser->get('/assets/redeemer.css')->getContent();
+        foreach (['ok', 'warn', 'error', 'pending', 'neutral'] as $state) {
+            self::assertStringContainsString('.mail-status-'.$state.' {', $styles);
+        }
+    }
 }
