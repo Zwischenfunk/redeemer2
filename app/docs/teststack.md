@@ -15,6 +15,9 @@ oder Produktion. Alle Werte und Daten sind synthetisch.
 | `make rewrite-audit` | `composer audit --locked` gegen das Lockfile (braucht Internet, läuft im Container `composer`). |
 | `make rewrite-qa` | Alles der CI: `rewrite-lint`, `rewrite-audit`, `rewrite-test`. |
 | `make rewrite-down` | Stoppt den Stack und löscht seine Volumes. Der nächste Start ist frisch. |
+| `make rewrite-release VERSION=x.y.z` | Baut `dist/redeemer-VERSION.tar.gz` + `.sha256` aus genau einem Commit (`COMMIT`, Standard `HEAD`) mit Produktions-`vendor/` und prüft es. Siehe [release.md](release.md). |
+| `make rewrite-release-verify VERSION=x.y.z` | Prüft Checksumme, Dateiliste, verbotene Inhalte und `REVISION` eines vorhandenen Archivs; `make rewrite-release-selftest` prüft den Prüfer selbst. |
+| `make rewrite-release-smoke VERSION=x.y.z` | Entpackt das geprüfte Archiv und bootet es read-only im eigenen Stack (`redeemer-release-smoke`, Ports 18482/18483) unter `/wien/`: Login, geschützte Seite, gesperrte interne Pfade; danach Abbau. |
 
 Erreichbar auf dem Host (nur `127.0.0.1`): App `http://127.0.0.1:18480/wien/` (`REWRITE_HTTP_PORT`),
 Mailpit-Oberfläche `http://127.0.0.1:18481/` (`REWRITE_MAIL_UI_PORT`). DB und LDAP sind nicht veröffentlicht.
