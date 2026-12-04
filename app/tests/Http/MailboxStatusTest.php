@@ -155,6 +155,22 @@ final class MailboxStatusTest extends HttpStackTestCase
         self::assertSame('', $answer['id']);
     }
 
+    /** PAR-MAIL-01: every answer names the version of the status contract in a header; the JSON keys stay the legacy ones */
+    public function testEveryAnswerNamesTheContractVersion(): void
+    {
+        $browser = $this->loggedIn('testuser');
+        $responses = [
+            'answer' => $this->ask($browser, ['m' => 'broken']),
+            'missing address' => $this->ask($browser, []),
+            'bad token' => $browser->post(self::PATH, ['m' => 'broken', '_csrf_token' => 'wrong']),
+            'not logged in' => (new Browser())->post(self::PATH, ['m' => 'broken']),
+        ];
+
+        foreach ($responses as $name => $response) {
+            self::assertSame(['2'], $response->getHeaders(false)['mailbox-status-contract'] ?? null, $name);
+        }
+    }
+
     /** PAR-MAIL-01 */
     public function testAnswerIsNotCacheable(): void
     {

@@ -54,6 +54,14 @@ final class VerifyMailboxCommandTest extends TestCase
         self::assertSame([['info@example.test', '250', '0', '250 2.1.5 Ok']], $this->cache->stored);
     }
 
+    /** The JSON line stays exactly the legacy field set, so the help names the version of the status contract. */
+    public function testHelpNamesTheStatusContractVersion(): void
+    {
+        $this->prepare();
+
+        self::assertStringContainsString('status contract 2', $this->command->getHelp());
+    }
+
     public function testTheIdIsOptionalAndEmptyByDefault(): void
     {
         $this->prepare();

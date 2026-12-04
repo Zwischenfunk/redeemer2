@@ -10,6 +10,16 @@ namespace App\Mailbox;
  */
 final readonly class MailboxStatus
 {
+    /**
+     * Version of the status contract: the fields, codes, wait windows and error answers in docs/paritaet.md 7.4.
+     * Version 1 is the legacy `verifymail.php` (MAIL-01..06); version 2 adds the deviations A-8 to A-12.
+     * The JSON keeps the six legacy keys, so the version is in the header {@see CONTRACT_HEADER} and in the command help.
+     */
+    public const CONTRACT_VERSION = '2';
+
+    /** HTTP response header of the browser endpoint that carries {@see CONTRACT_VERSION}. */
+    public const CONTRACT_HEADER = 'Mailbox-Status-Contract';
+
     public function __construct(
         public string $mail,
         public string $code,

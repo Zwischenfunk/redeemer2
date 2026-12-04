@@ -3,6 +3,7 @@
 namespace App\Command;
 
 use App\Mailbox\MailboxChecker;
+use App\Mailbox\MailboxStatus;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -30,6 +31,7 @@ final class VerifyMailboxCommand extends Command
     protected function configure(): void
     {
         $this
+            ->setHelp(sprintf('Prints the answer of the mailbox status contract %s (docs/paritaet.md, section 7.4) as one JSON line.', MailboxStatus::CONTRACT_VERSION))
             ->addArgument('email', InputArgument::REQUIRED, 'The address to check')
             ->addArgument('id', InputArgument::OPTIONAL, 'Any text; it is returned unchanged in the answer', '')
             ->addArgument('debug', InputArgument::OPTIONAL, '1 prints the SMTP dialogue to standard error', '0')

@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Mailbox\MailboxChecker;
+use App\Mailbox\MailboxStatus;
 use App\Mailbox\SessionShortTermState;
 use App\Security\MemberIdentity;
 use Psr\Clock\ClockInterface;
@@ -43,6 +44,6 @@ final class MailboxController extends AbstractController
     /** @param array<string, mixed> $body */
     private function reply(array $body, int $status = Response::HTTP_OK): JsonResponse
     {
-        return new JsonResponse($body, $status, ['Cache-Control' => 'private, no-store']);
+        return new JsonResponse($body, $status, ['Cache-Control' => 'private, no-store', MailboxStatus::CONTRACT_HEADER => MailboxStatus::CONTRACT_VERSION]);
     }
 }
