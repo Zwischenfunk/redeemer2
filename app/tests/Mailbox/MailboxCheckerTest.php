@@ -4,7 +4,7 @@ namespace App\Tests\Mailbox;
 
 use App\Mailbox\CachedVerdict;
 use App\Mailbox\MailboxChecker;
-use App\Mailbox\ProbeResult;
+use App\Mailbox\Verdict;
 use App\Mailbox\ShortTermResult;
 use App\Tests\Mailbox\Support\ArrayShortTermState;
 use App\Tests\Mailbox\Support\CallLog;
@@ -38,7 +38,7 @@ final class MailboxCheckerTest extends TestCase
 
     private function answering(string $code, string $text, string $catchAll = '0'): ScriptedProbe
     {
-        return new ScriptedProbe(new ProbeResult($code, $text, $catchAll), $this->log);
+        return new ScriptedProbe(new Verdict($code, $text, $catchAll), $this->log);
     }
 
     private function checker(?ScriptedProbe $probe = null): MailboxChecker
@@ -56,7 +56,7 @@ final class MailboxCheckerTest extends TestCase
     {
         $probe = $this->answering('250', '250 Ok');
         $this->state->waits['not an address'] = $this->now() + 100;
-        $this->state->results['not an address'] = new ShortTermResult($this->now() + 100, '250', '250 Ok', '0');
+        $this->state->results['not an address'] = new ShortTermResult($this->now() + 100, new Verdict('250', '250 Ok', '0'));
 
         $status = $this->checker($probe)->check('not an address', 'f-email', false, $this->state);
 
@@ -115,7 +115,7 @@ final class MailboxCheckerTest extends TestCase
         );
         self::assertSame([self::ADDRESS], $probe->probed);
         self::assertSame([[self::ADDRESS, '250', '0', '250 2.1.5 Ok']], $this->cache->stored);
-        self::assertEquals(new ShortTermResult($this->now() + 300, '250', '250 2.1.5 Ok', '0'), $this->state->results[self::ADDRESS]);
+        self::assertEquals(new ShortTermResult($this->now() + 300, new Verdict('250', '250 2.1.5 Ok', '0')), $this->state->results[self::ADDRESS]);
     }
 
     /** PAR-MAIL-02 */
@@ -214,7 +214,7 @@ final class MailboxCheckerTest extends TestCase
         self::assertSame($text, $status->verbose);
         self::assertSame([], $this->cache->stored, 'a greylist answer says nothing about the mailbox');
         self::assertSame($this->now() + 900, $this->state->waits[self::ADDRESS]);
-        self::assertEquals(new ShortTermResult($this->now() + 300, $code, $text, '0'), $this->state->results[self::ADDRESS]);
+        self::assertEquals(new ShortTermResult($this->now() + 300, new Verdict($code, $text, '0')), $this->state->results[self::ADDRESS]);
     }
 
     /** @return iterable<string, array{string, string}> */
@@ -271,7 +271,7 @@ final class MailboxCheckerTest extends TestCase
     public function testGreylistWaitComesBeforeTheRememberedResult(): void
     {
         $this->state->waits[self::ADDRESS] = $this->now() + 600;
-        $this->state->results[self::ADDRESS] = new ShortTermResult($this->now() + 200, '451', '451 4.7.1 Greylisted', '0');
+        $this->state->results[self::ADDRESS] = new ShortTermResult($this->now() + 200, new Verdict('451', '451 4.7.1 Greylisted', '0'));
 
         self::assertSame('498', $this->checker()->check(self::ADDRESS, '', false, $this->state)->code);
     }
@@ -279,7 +279,7 @@ final class MailboxCheckerTest extends TestCase
     /** PAR-MAIL-03 */
     public function testRememberedResultIsAnsweredWithTheCachedPrefix(): void
     {
-        $this->state->results[self::ADDRESS] = new ShortTermResult($this->now() + 100, '550', '550 5.1.1 nope', '250');
+        $this->state->results[self::ADDRESS] = new ShortTermResult($this->now() + 100, new Verdict('550', '550 5.1.1 nope', '250'));
         $probe = $this->answering('250', '250 Ok');
 
         $status = $this->checker($probe)->check(self::ADDRESS, 'x', false, $this->state);
@@ -294,7 +294,7 @@ final class MailboxCheckerTest extends TestCase
     /** PAR-MAIL-03 */
     public function testPendingMarkerIsAnsweredWithoutPrefix(): void
     {
-        $this->state->results[self::ADDRESS] = new ShortTermResult($this->now() + 50, '001', 'Prüfung läuft...', '0');
+        $this->state->results[self::ADDRESS] = new ShortTermResult($this->now() + 50, new Verdict('001', 'Prüfung läuft...', '0'));
 
         $status = $this->checker()->check(self::ADDRESS, '', false, $this->state);
 
@@ -305,7 +305,7 @@ final class MailboxCheckerTest extends TestCase
     /** PAR-MAIL-03 */
     public function testRememberedResultIsNotUsedFromItsTimestampOn(): void
     {
-        $this->state->results[self::ADDRESS] = new ShortTermResult($this->now(), '550', '550 old', '0');
+        $this->state->results[self::ADDRESS] = new ShortTermResult($this->now(), new Verdict('550', '550 old', '0'));
         $probe = $this->answering('250', '250 fresh');
 
         $status = $this->checker($probe)->check(self::ADDRESS, '', false, $this->state);
@@ -318,7 +318,7 @@ final class MailboxCheckerTest extends TestCase
     public function testStateIsKeptPerExactAddress(): void
     {
         $this->state->waits['other@example.net'] = $this->now() + 100;
-        $this->state->results['User@example.net'] = new ShortTermResult($this->now() + 100, '550', '550 x', '0');
+        $this->state->results['User@example.net'] = new ShortTermResult($this->now() + 100, new Verdict('550', '550 x', '0'));
 
         $status = $this->checker()->check(self::ADDRESS, '', false, $this->state);
 
@@ -328,7 +328,7 @@ final class MailboxCheckerTest extends TestCase
     /** PAR-MAIL-03 */
     public function testFreshDatabaseRowAnswersWithItsDateAndIsRememberedForFiveMinutes(): void
     {
-        $this->cache->put(self::ADDRESS, new CachedVerdict('250', '550', '250 2.1.5 Ok', '02.01.2026', self::DAY));
+        $this->cache->put(self::ADDRESS, new CachedVerdict(new Verdict('250', '250 2.1.5 Ok', '550'), '02.01.2026', self::DAY));
         $probe = $this->answering('554', '554 no');
 
         $status = $this->checker($probe)->check(self::ADDRESS, 'm-1', false, $this->state);
@@ -339,14 +339,14 @@ final class MailboxCheckerTest extends TestCase
         );
         self::assertSame([], $probe->probed);
         self::assertSame([], $this->cache->stored);
-        self::assertEquals(new ShortTermResult($this->now() + 300, '250', '250 2.1.5 Ok', '550'), $this->state->results[self::ADDRESS]);
+        self::assertEquals(new ShortTermResult($this->now() + 300, new Verdict('250', '250 2.1.5 Ok', '550')), $this->state->results[self::ADDRESS]);
     }
 
     /** PAR-MAIL-03 */
     #[DataProvider('rowAges')]
     public function testDatabaseRowIsFreshForThirtyDays(int $ageSeconds, bool $fresh): void
     {
-        $this->cache->put(self::ADDRESS, new CachedVerdict('250', '0', '250 Ok', '01.01.2026', $ageSeconds));
+        $this->cache->put(self::ADDRESS, new CachedVerdict(new Verdict('250', '250 Ok', '0'), '01.01.2026', $ageSeconds));
         $probe = $this->answering('550', '550 5.1.1 changed');
 
         $status = $this->checker($probe)->check(self::ADDRESS);
@@ -368,7 +368,7 @@ final class MailboxCheckerTest extends TestCase
     /** PAR-MAIL-06 */
     public function testForceSkipsTheDatabaseCache(): void
     {
-        $this->cache->put(self::ADDRESS, new CachedVerdict('250', '0', '250 Ok', '01.03.2026', 60));
+        $this->cache->put(self::ADDRESS, new CachedVerdict(new Verdict('250', '250 Ok', '0'), '01.03.2026', 60));
         $probe = $this->answering('550', '550 5.7.1 rejected now');
 
         $status = $this->checker($probe)->check(self::ADDRESS, '', true);
@@ -381,7 +381,7 @@ final class MailboxCheckerTest extends TestCase
     /** PAR-MAIL-06 */
     public function testWithoutShortTermStateTheDatabaseCacheStillAnswers(): void
     {
-        $this->cache->put(self::ADDRESS, new CachedVerdict('550', '0', '550 5.1.1 nope', '01.03.2026', 60));
+        $this->cache->put(self::ADDRESS, new CachedVerdict(new Verdict('550', '550 5.1.1 nope', '0'), '01.03.2026', 60));
         $probe = $this->answering('250', '250 Ok');
 
         $status = $this->checker($probe)->check(self::ADDRESS);
@@ -405,7 +405,7 @@ final class MailboxCheckerTest extends TestCase
     /** PAR-MAIL-01 */
     public function testSessionIsReleasedBeforeTheProbeAndTheResultIsRememberedAfterwards(): void
     {
-        $this->checker(new ScriptedProbe(new ProbeResult('250', '250 Ok'), $this->log))->check(self::ADDRESS, '', false, $this->state);
+        $this->checker(new ScriptedProbe(new Verdict('250', '250 Ok'), $this->log))->check(self::ADDRESS, '', false, $this->state);
 
         self::assertSame(
             ['cache.find', 'state.remember 001', 'state.save', 'probe', 'cache.store', 'state.remember 250'],
@@ -418,26 +418,26 @@ final class MailboxCheckerTest extends TestCase
     public function testPendingMarkerLastsNinetyTwoSecondsAndIsInPlaceWhileTheProbeRuns(): void
     {
         $seen = null;
-        $probe = new ScriptedProbe(function () use (&$seen): ProbeResult {
+        $probe = new ScriptedProbe(function () use (&$seen): Verdict {
             $seen = $this->state->results[self::ADDRESS] ?? null;
 
-            return new ProbeResult('250', '250 Ok');
+            return new Verdict('250', '250 Ok');
         }, $this->log);
 
         $this->checker($probe)->check(self::ADDRESS, '', false, $this->state);
 
-        self::assertEquals(new ShortTermResult($this->now() + 92, '001', 'Prüfung läuft...', '0'), $seen);
-        self::assertSame('250', $this->state->results[self::ADDRESS]->code, 'the result replaces the marker');
+        self::assertEquals(new ShortTermResult($this->now() + 92, new Verdict('001', 'Prüfung läuft...', '0')), $seen);
+        self::assertSame('250', $this->state->results[self::ADDRESS]->verdict->code, 'the result replaces the marker');
     }
 
     /** PAR-MAIL-03 */
     public function testWindowsStartWhenTheProbeIsDone(): void
     {
         $start = $this->now();
-        $probe = new ScriptedProbe(function (): ProbeResult {
+        $probe = new ScriptedProbe(function (): Verdict {
             $this->clock->advance(25);
 
-            return new ProbeResult('451', '451 4.7.1 Greylisted');
+            return new Verdict('451', '451 4.7.1 Greylisted');
         }, $this->log);
 
         $this->checker($probe)->check(self::ADDRESS, '', false, $this->state);
@@ -492,7 +492,7 @@ final class MailboxCheckerTest extends TestCase
     public function testTheDialogueTraceReachesTheCaller(): void
     {
         $lines = [];
-        $probe = new ScriptedProbe(new ProbeResult('250', '250 Ok'), $this->log, ['connect 192.0.2.10:25 (mx.example.net)', '> HELO example.test']);
+        $probe = new ScriptedProbe(new Verdict('250', '250 Ok'), $this->log, ['connect 192.0.2.10:25 (mx.example.net)', '> HELO example.test']);
 
         $this->checker($probe)->check(self::ADDRESS, '', false, null, function (string $line) use (&$lines): void {
             $lines[] = $line;

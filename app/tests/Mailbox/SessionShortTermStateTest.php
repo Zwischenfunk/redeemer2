@@ -4,6 +4,7 @@ namespace App\Tests\Mailbox;
 
 use App\Mailbox\SessionShortTermState;
 use App\Mailbox\ShortTermResult;
+use App\Mailbox\Verdict;
 use App\Tests\Mailbox\Support\FixedClock;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Session\Session;
@@ -28,7 +29,7 @@ final class SessionShortTermStateTest extends TestCase
 
     private function answer(int $seconds, string $code = '250'): ShortTermResult
     {
-        return new ShortTermResult($this->clock->timestamp() + $seconds, $code, $code.' 2.1.5 Ok', '550');
+        return new ShortTermResult($this->clock->timestamp() + $seconds, new Verdict($code, $code.' 2.1.5 Ok', '550'));
     }
 
     /** PAR-MAIL-01 */

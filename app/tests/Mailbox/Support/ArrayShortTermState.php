@@ -38,7 +38,7 @@ final class ArrayShortTermState implements ShortTermState
 
     public function remember(string $address, ShortTermResult $result): void
     {
-        $this->log?->add('state.remember '.$result->code);
+        $this->log?->add('state.remember '.$result->verdict->code);
         $this->results[$address] = $result;
     }
 

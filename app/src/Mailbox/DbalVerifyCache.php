@@ -30,20 +30,18 @@ final readonly class DbalVerifyCache implements VerifyCache
         }
 
         return new CachedVerdict(
-            str_pad((string) $row['code'], 3, '0', STR_PAD_LEFT),
-            (string) ($row['ca'] ?? 0),
-            (string) ($row['text'] ?? ''),
+            new Verdict(str_pad((string) $row['code'], 3, '0', STR_PAD_LEFT), (string) ($row['text'] ?? ''), (string) ($row['ca'] ?? 0)),
             (string) $row['checked_on'],
             (int) $row['age'],
         );
     }
 
-    public function store(string $address, string $code, string $catchAll, string $text): void
+    public function store(string $address, Verdict $verdict): void
     {
         $this->db->executeStatement(
             "INSERT INTO verify (hash, last_checked, code, ca, text) VALUES (?, date_trunc('seconds', now()), ?, ?, ?)
              ON CONFLICT (hash) DO UPDATE SET last_checked = EXCLUDED.last_checked, code = EXCLUDED.code, ca = EXCLUDED.ca, text = EXCLUDED.text",
-            [md5($address), (int) $code, (int) $catchAll, $text],
+            [md5($address), (int) $verdict->code, (int) $verdict->catchAll, $verdict->text],
         );
     }
 }

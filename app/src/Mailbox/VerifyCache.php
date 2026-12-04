@@ -9,5 +9,5 @@ interface VerifyCache
     public function find(string $address): ?CachedVerdict;
 
     /** Creates or replaces the answer for an address and sets the time of the check to now. */
-    public function store(string $address, string $code, string $catchAll, string $text): void;
+    public function store(string $address, Verdict $verdict): void;
 }

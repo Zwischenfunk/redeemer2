@@ -3,7 +3,7 @@
 namespace App\Tests\Stack;
 
 use App\Mailbox\MailboxChecker;
-use App\Mailbox\ProbeResult;
+use App\Mailbox\Verdict;
 use App\Mailbox\SessionShortTermState;
 use App\Mailbox\ShortTermResult;
 use App\Tests\Mailbox\Support\FakeVerifyCache;
@@ -87,10 +87,10 @@ final class SessionLockTest extends TestCase
         $clock = new FixedClock();
         $state = new SessionShortTermState($this->openSession(), $clock);
         $seen = [];
-        $probe = new ScriptedProbe(function () use (&$seen): ProbeResult {
+        $probe = new ScriptedProbe(function () use (&$seen): Verdict {
             $seen = ['free' => $this->lockIsFree(), 'file' => (string) file_get_contents($this->file())];
 
-            return new ProbeResult('250', '250 2.1.5 Ok');
+            return new Verdict('250', '250 2.1.5 Ok');
         });
 
         (new MailboxChecker(new FakeVerifyCache(), $probe, $clock))->check('user@example.net', '', false, $state);
@@ -106,14 +106,14 @@ final class SessionLockTest extends TestCase
         $clock = new FixedClock();
         $session = $this->openSession();
         $state = new SessionShortTermState($session, $clock);
-        $probe = new ScriptedProbe(new ProbeResult('250', '250 2.1.5 Ok', '550'));
+        $probe = new ScriptedProbe(new Verdict('250', '250 2.1.5 Ok', '550'));
 
         (new MailboxChecker(new FakeVerifyCache(), $probe, $clock))->check('user@example.net', '', false, $state);
         $session->save();
 
         $nextRequest = new SessionShortTermState($this->openSession($this->id), $clock);
         self::assertEquals(
-            new ShortTermResult($clock->timestamp() + MailboxChecker::RESULT_SECONDS, '250', '250 2.1.5 Ok', '550'),
+            new ShortTermResult($clock->timestamp() + MailboxChecker::RESULT_SECONDS, new Verdict('250', '250 2.1.5 Ok', '550')),
             $nextRequest->result('user@example.net'),
         );
     }

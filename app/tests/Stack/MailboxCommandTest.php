@@ -3,6 +3,7 @@
 namespace App\Tests\Stack;
 
 use App\Mailbox\DbalVerifyCache;
+use App\Mailbox\Verdict;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -40,7 +41,7 @@ final class MailboxCommandTest extends StackTestCase
     public function testFreshDatabaseAnswerIsPrintedWithoutAnyProbe(): void
     {
         $this->rollingBack(function (Connection $db): void {
-            (new DbalVerifyCache($db))->store('cli-cache@example.test', '250', '550', '250 2.1.5 Ok');
+            (new DbalVerifyCache($db))->store('cli-cache@example.test', new Verdict('250', '250 2.1.5 Ok', '550'));
             $day = $db->fetchOne("SELECT to_char(last_checked, 'DD.MM.YYYY') FROM verify WHERE hash = ?", [md5('cli-cache@example.test')]);
 
             $result = $this->ask(['email' => 'cli-cache@example.test', 'id' => '5', 'debug' => '1']);
@@ -67,7 +68,7 @@ final class MailboxCommandTest extends StackTestCase
     public function testForcesmtpSkipsTheFreshDatabaseAnswer(): void
     {
         $this->rollingBack(function (Connection $db): void {
-            (new DbalVerifyCache($db))->store('forced@nxdomain.invalid', '250', '0', '250 Ok');
+            (new DbalVerifyCache($db))->store('forced@nxdomain.invalid', new Verdict('250', '250 Ok', '0'));
 
             $cached = $this->ask(['email' => 'forced@nxdomain.invalid']);
             $forced = $this->ask(['email' => 'forced@nxdomain.invalid', 'id' => '', 'debug' => '0', 'forcesmtp' => '1']);

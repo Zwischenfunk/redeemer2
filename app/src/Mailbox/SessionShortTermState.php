@@ -43,13 +43,13 @@ final class SessionShortTermState implements ShortTermState
     {
         $row = $this->read()['results'][$address] ?? null;
 
-        return null === $row ? null : new ShortTermResult($row['until'], $row['code'], $row['line'], $row['catchAll']);
+        return null === $row ? null : new ShortTermResult($row['until'], new Verdict($row['code'], $row['line'], $row['catchAll']));
     }
 
     public function remember(string $address, ShortTermResult $result): void
     {
         $state = $this->pruned();
-        $state['results'][$address] = ['until' => $result->until, 'code' => $result->code, 'line' => $result->line, 'catchAll' => $result->catchAll];
+        $state['results'][$address] = ['until' => $result->until, 'code' => $result->verdict->code, 'line' => $result->verdict->text, 'catchAll' => $result->verdict->catchAll];
         uasort($state['results'], static fn (array $a, array $b): int => $b['until'] <=> $a['until']); // the answer that stays valid longest comes first
         $state['results'] = array_slice($state['results'], 0, self::MAX_ENTRIES, true);
         $this->session->set(self::ATTRIBUTE, $state);

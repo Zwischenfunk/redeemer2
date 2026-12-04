@@ -51,7 +51,7 @@ final class SmtpRecipientProbe implements RecipientProbe
         $this->monotonicNs = $monotonicNs ?? Nanoseconds::now(...);
     }
 
-    public function probe(MailboxAddress $address, ?\Closure $trace = null): ProbeResult
+    public function probe(MailboxAddress $address, ?\Closure $trace = null): Verdict
     {
         $emit = null === $trace
             ? static function (string $line): void {} // nobody listens
@@ -65,11 +65,11 @@ final class SmtpRecipientProbe implements RecipientProbe
     }
 
     /** @param \Closure(string): void $emit */
-    private function run(MailboxAddress $address, \Closure $emit): ProbeResult
+    private function run(MailboxAddress $address, \Closure $emit): Verdict
     {
         $routes = $this->resolver->resolve($address->domain);
         if ($routes->failed()) {
-            return new ProbeResult($routes->failureCode, ReplyText::clean($routes->failureText));
+            return new Verdict($routes->failureCode, ReplyText::clean($routes->failureText));
         }
 
         $deadlineNs = ($this->monotonicNs)() + Nanoseconds::fromSeconds(self::TOTAL_SECONDS);
@@ -96,7 +96,7 @@ final class SmtpRecipientProbe implements RecipientProbe
             return $this->dialogue($session, $address);
         }
 
-        return new ProbeResult(ResultCode::CONNECT_FAILED, ReplyText::clean('All connection attempts failed: '.$reason));
+        return new Verdict(ResultCode::CONNECT_FAILED, ReplyText::clean('All connection attempts failed: '.$reason));
     }
 
     /** @return \Generator<int, array{MailHost, string, int}> host, address and port to try, in dial order */
@@ -133,7 +133,7 @@ final class SmtpRecipientProbe implements RecipientProbe
         return $session;
     }
 
-    private function dialogue(SmtpSession $session, MailboxAddress $address): ProbeResult
+    private function dialogue(SmtpSession $session, MailboxAddress $address): Verdict
     {
         $catchAll = ResultCode::CATCH_ALL_NOT_PROBED;
         try {
@@ -156,14 +156,14 @@ final class SmtpRecipientProbe implements RecipientProbe
 
             return $this->result($session->reply(), $catchAll);
         } catch (SmtpFailure $failure) {
-            return new ProbeResult(ResultCode::DIALOGUE_FAILED, ReplyText::clean('failed: '.$failure->getMessage()), $catchAll);
+            return new Verdict(ResultCode::DIALOGUE_FAILED, ReplyText::clean('failed: '.$failure->getMessage()), $catchAll);
         } finally {
             $session->end();
         }
     }
 
-    private function result(SmtpReply $reply, string $catchAll): ProbeResult
+    private function result(SmtpReply $reply, string $catchAll): Verdict
     {
-        return new ProbeResult($reply->code, ReplyText::clean($reply->line()), $catchAll);
+        return new Verdict($reply->code, ReplyText::clean($reply->line()), $catchAll);
     }
 }

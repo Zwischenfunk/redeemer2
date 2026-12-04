@@ -64,20 +64,22 @@ final class MailboxChecker
 
         $remembered = $session?->result($mail);
         if (null !== $remembered && $remembered->until > $now) {
-            $verbose = ResultCode::PENDING === $remembered->code ? $remembered->line : 'Cached: '.$remembered->line;
+            $shown = $remembered->verdict;
+            $verbose = ResultCode::PENDING === $shown->code ? $shown->text : 'Cached: '.$shown->text;
 
-            return new MailboxStatus($mail, $remembered->code, true, $verbose, $id, $remembered->catchAll);
+            return new MailboxStatus($mail, $shown->code, true, $verbose, $id, $shown->catchAll);
         }
 
-        $verdict = $force ? null : $this->cache->find($mail);
-        if (null !== $verdict && $verdict->ageSeconds < self::CACHE_DAYS * 86400) {
-            $session?->remember($mail, new ShortTermResult($now + self::RESULT_SECONDS, $verdict->code, $verdict->text, $verdict->catchAll));
+        $row = $force ? null : $this->cache->find($mail);
+        if (null !== $row && $row->ageSeconds < self::CACHE_DAYS * 86400) {
+            $stored = $row->verdict;
+            $session?->remember($mail, new ShortTermResult($now + self::RESULT_SECONDS, $stored));
 
-            return new MailboxStatus($mail, $verdict->code, true, $verdict->checkedOn.': '.$verdict->text, $id, $verdict->catchAll);
+            return new MailboxStatus($mail, $stored->code, true, $row->checkedOn.': '.$stored->text, $id, $stored->catchAll);
         }
 
         if (null !== $session) {
-            $session->remember($mail, new ShortTermResult($now + self::PENDING_SECONDS, ResultCode::PENDING, self::PENDING_LINE, ResultCode::CATCH_ALL_NOT_PROBED));
+            $session->remember($mail, new ShortTermResult($now + self::PENDING_SECONDS, new Verdict(ResultCode::PENDING, self::PENDING_LINE, ResultCode::CATCH_ALL_NOT_PROBED)));
             $session->save();
         }
 
@@ -100,11 +102,11 @@ final class MailboxChecker
         if (ResultCode::isGreylistReply($code) || 1 === preg_match('/greylist/iD', $line)) {
             $session?->holdGreylist($mail, $done + self::GREYLIST_WAIT_SECONDS);
         } else {
-            $this->cache->store($mail, $code, $result->catchAll, ReplyText::limit(str_replace($mail, '', $line)));
+            $this->cache->store($mail, new Verdict($code, ReplyText::limit(str_replace($mail, '', $line)), $result->catchAll));
         }
 
         $shown = ReplyText::limit($line);
-        $session?->remember($mail, new ShortTermResult($done + self::RESULT_SECONDS, $code, $shown, $result->catchAll));
+        $session?->remember($mail, new ShortTermResult($done + self::RESULT_SECONDS, new Verdict($code, $shown, $result->catchAll)));
 
         return new MailboxStatus($mail, $code, true, $shown, $id, $result->catchAll);
     }

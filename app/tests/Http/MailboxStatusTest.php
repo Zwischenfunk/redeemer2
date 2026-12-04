@@ -3,6 +3,7 @@
 namespace App\Tests\Http;
 
 use App\Mailbox\DbalVerifyCache;
+use App\Mailbox\Verdict;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
@@ -168,7 +169,7 @@ final class MailboxStatusTest extends HttpStackTestCase
     /** PAR-MAIL-03 */
     public function testFreshDatabaseRowIsServedWithoutProbe(): void
     {
-        (new DbalVerifyCache($this->db()))->store('cached@example.test', '250', '550', '250 2.1.5 Ok');
+        (new DbalVerifyCache($this->db()))->store('cached@example.test', new Verdict('250', '250 2.1.5 Ok', '550'));
         $today = (string) $this->db()->fetchOne("SELECT to_char(now(), 'dd.mm.yyyy')");
 
         $response = $this->ask($this->loggedIn('testuser'), ['m' => 'cached@example.test', 'i' => 'mail-3']);
@@ -193,7 +194,7 @@ final class MailboxStatusTest extends HttpStackTestCase
     /** PAR-MAIL-01: the legacy script let every member force a new probe with `f=1`; the browser endpoint has no such switch */
     public function testNoParameterForcesANewProbe(): void
     {
-        (new DbalVerifyCache($this->db()))->store('cached@example.test', '250', '550', '250 2.1.5 Ok');
+        (new DbalVerifyCache($this->db()))->store('cached@example.test', new Verdict('250', '250 2.1.5 Ok', '550'));
 
         foreach (['f', 'force', 'forcesmtp'] as $name) {
             $answer = $this->json($this->ask($this->loggedIn('testuser'), ['m' => 'cached@example.test', $name => '1']));

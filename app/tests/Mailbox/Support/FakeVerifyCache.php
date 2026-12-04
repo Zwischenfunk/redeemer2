@@ -3,6 +3,7 @@
 namespace App\Tests\Mailbox\Support;
 
 use App\Mailbox\CachedVerdict;
+use App\Mailbox\Verdict;
 use App\Mailbox\VerifyCache;
 
 /** The database cache in memory. `stored` keeps every write so that a test sees what would reach the table. */
@@ -33,9 +34,9 @@ final class FakeVerifyCache implements VerifyCache
         return $this->rows[$address] ?? null;
     }
 
-    public function store(string $address, string $code, string $catchAll, string $text): void
+    public function store(string $address, Verdict $verdict): void
     {
         $this->log?->add('cache.store');
-        $this->stored[] = [$address, $code, $catchAll, $text];
+        $this->stored[] = [$address, $verdict->code, $verdict->catchAll, $verdict->text];
     }
 }

@@ -8,9 +8,8 @@ final readonly class ShortTermResult
     public function __construct(
         /** Unix timestamp; the answer is no longer used from this second on. */
         public int $until,
-        public string $code,
-        public string $line,
-        public string $catchAll,
+        /** The text is the line as shown, without the prefix "Cached: ". */
+        public Verdict $verdict,
     ) {
     }
 }

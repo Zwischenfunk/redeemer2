@@ -3,7 +3,7 @@
 namespace App\Tests\Mailbox\Support;
 
 use App\Mailbox\MailboxAddress;
-use App\Mailbox\ProbeResult;
+use App\Mailbox\Verdict;
 use App\Mailbox\RecipientProbe;
 
 /** A recipient probe that answers from a script and remembers what it was asked. It never opens a connection. */
@@ -13,17 +13,17 @@ final class ScriptedProbe implements RecipientProbe
     public array $probed = [];
 
     /**
-     * @param ProbeResult|\Closure(MailboxAddress): ProbeResult $answer a fixed result, or a function that may also move a clock or inspect other fakes
+     * @param Verdict|\Closure(MailboxAddress): Verdict $answer a fixed result, or a function that may also move a clock or inspect other fakes
      * @param list<string> $traceLines lines handed to the trace closure, like a real dialogue
      */
     public function __construct(
-        private readonly ProbeResult|\Closure $answer,
+        private readonly Verdict|\Closure $answer,
         private readonly ?CallLog $log = null,
         private readonly array $traceLines = [],
     ) {
     }
 
-    public function probe(MailboxAddress $address, ?\Closure $trace = null): ProbeResult
+    public function probe(MailboxAddress $address, ?\Closure $trace = null): Verdict
     {
         $this->log?->add('probe');
         $this->probed[] = $address->value;

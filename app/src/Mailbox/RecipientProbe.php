@@ -8,5 +8,5 @@ interface RecipientProbe
     /**
      * @param \Closure(string): void|null $trace receives the connection events and the SMTP dialogue line by line
      */
-    public function probe(MailboxAddress $address, ?\Closure $trace = null): ProbeResult;
+    public function probe(MailboxAddress $address, ?\Closure $trace = null): Verdict;
 }

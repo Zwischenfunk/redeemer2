@@ -5,7 +5,7 @@ namespace App\Tests\Mailbox;
 use App\Command\VerifyMailboxCommand;
 use App\Mailbox\CachedVerdict;
 use App\Mailbox\MailboxChecker;
-use App\Mailbox\ProbeResult;
+use App\Mailbox\Verdict;
 use App\Tests\Mailbox\Support\FakeVerifyCache;
 use App\Tests\Mailbox\Support\FixedClock;
 use App\Tests\Mailbox\Support\ScriptedProbe;
@@ -25,7 +25,7 @@ final class VerifyMailboxCommandTest extends TestCase
     private VerifyMailboxCommand $command;
 
     /** @param list<string> $trace */
-    private function prepare(ProbeResult $answer = new ProbeResult('250', '250 2.1.5 Ok'), array $trace = []): void
+    private function prepare(Verdict $answer = new Verdict('250', '250 2.1.5 Ok'), array $trace = []): void
     {
         $this->cache = new FakeVerifyCache();
         $this->probe = new ScriptedProbe($answer, null, $trace);
@@ -77,7 +77,7 @@ final class VerifyMailboxCommandTest extends TestCase
 
     public function testEveryProbeOutcomeEndsWithExitCodeZero(): void
     {
-        foreach ([new ProbeResult('550', '550 5.1.1 unknown'), new ProbeResult('994', 'MX records not found or an error occurred'), new ProbeResult('999', 'connection lost')] as $answer) {
+        foreach ([new Verdict('550', '550 5.1.1 unknown'), new Verdict('994', 'MX records not found or an error occurred'), new Verdict('999', 'connection lost')] as $answer) {
             $this->prepare($answer);
 
             $tester = $this->invoke(['email' => 'info@example.test']);
@@ -122,7 +122,7 @@ final class VerifyMailboxCommandTest extends TestCase
     {
         foreach (['true', 'yes', '2', '0', ''] as $value) {
             $this->prepare();
-            $this->cache->put('info@example.test', new CachedVerdict('250', '0', '250 Ok', '01.03.2026', 60));
+            $this->cache->put('info@example.test', new CachedVerdict(new Verdict('250', '250 Ok', '0'), '01.03.2026', 60));
 
             $this->invoke(['email' => 'info@example.test', 'id' => '', 'debug' => '0', 'forcesmtp' => $value]);
 
@@ -132,8 +132,8 @@ final class VerifyMailboxCommandTest extends TestCase
 
     public function testFreshDatabaseAnswerIsUsedUntilForcesmtpIsOne(): void
     {
-        $this->prepare(new ProbeResult('550', '550 5.1.1 unknown'));
-        $this->cache->put('info@example.test', new CachedVerdict('250', '0', '250 Ok', '01.03.2026', 60));
+        $this->prepare(new Verdict('550', '550 5.1.1 unknown'));
+        $this->cache->put('info@example.test', new CachedVerdict(new Verdict('250', '250 Ok', '0'), '01.03.2026', 60));
 
         $cached = json_decode($this->invoke(['email' => 'info@example.test'])->getDisplay(), true);
         $forced = json_decode($this->invoke(['email' => 'info@example.test', 'id' => '', 'debug' => '0', 'forcesmtp' => '1'])->getDisplay(), true);

@@ -5,7 +5,7 @@ namespace App\Tests\Mailbox;
 use App\Mailbox\MailboxAddress;
 use App\Mailbox\MailHost;
 use App\Mailbox\MailRoutes;
-use App\Mailbox\ProbeResult;
+use App\Mailbox\Verdict;
 use App\Mailbox\SmtpRecipientProbe;
 use App\Tests\Mailbox\Support\FakeResolver;
 use App\Tests\Mailbox\Support\RecordingLogger;
@@ -53,7 +53,7 @@ final class SmtpRecipientProbeTest extends TestCase
     }
 
     /** @param list<MailHost> $hosts */
-    private function probeWith(array $hosts, ScriptedConnector $connector, ?\Closure $trace = null, string $sender = 'redeemer@example.test'): ProbeResult
+    private function probeWith(array $hosts, ScriptedConnector $connector, ?\Closure $trace = null, string $sender = 'redeemer@example.test'): Verdict
     {
         $probe = new SmtpRecipientProbe(new FakeResolver(MailRoutes::to($hosts)), $connector, $sender, $this->logger, $this->clock->now(...));
 
@@ -65,7 +65,7 @@ final class SmtpRecipientProbeTest extends TestCase
         return MailboxAddress::parse('user@example.net') ?? throw new \LogicException('Test address is invalid.');
     }
 
-    private function single(ScriptedChannel $server): ProbeResult
+    private function single(ScriptedChannel $server): Verdict
     {
         return $this->probeWith([new MailHost('mx1.example.net', ['192.0.2.10'])], new ScriptedConnector(['192.0.2.10:25' => $server]));
     }
@@ -78,7 +78,7 @@ final class SmtpRecipientProbeTest extends TestCase
 
         $result = (new SmtpRecipientProbe($resolver, $connector, 'redeemer@example.test', $this->logger, $this->clock->now(...)))->probe(self::address());
 
-        self::assertEquals(new ProbeResult('250', '250 2.1.5 Ok', '550'), $result);
+        self::assertEquals(new Verdict('250', '250 2.1.5 Ok', '550'), $result);
         self::assertSame(
             ['HELO example.test', self::MAIL_FROM, self::CATCH_ALL_RCPT, 'RSET', self::MAIL_FROM, self::RECIPIENT_RCPT, 'QUIT'],
             $server->written,
@@ -101,7 +101,7 @@ final class SmtpRecipientProbeTest extends TestCase
     {
         $result = $this->single($this->server(['550 5.1.1 User unknown'], ['550 5.1.1 <user@example.net>: Recipient address rejected']));
 
-        self::assertEquals(new ProbeResult('550', '550 5.1.1 <user@example.net>: Recipient address rejected', '550'), $result);
+        self::assertEquals(new Verdict('550', '550 5.1.1 <user@example.net>: Recipient address rejected', '550'), $result);
     }
 
     public function testMultiLineGreetingAndRepliesAreJoined(): void
@@ -136,7 +136,7 @@ final class SmtpRecipientProbeTest extends TestCase
 
         $result = $this->single($server);
 
-        self::assertEquals(new ProbeResult(substr($reply, 0, 3), $reply, '0'), $result);
+        self::assertEquals(new Verdict(substr($reply, 0, 3), $reply, '0'), $result);
         self::assertSame(['HELO example.test', self::MAIL_FROM, 'QUIT'], $server->written);
     }
 
@@ -220,7 +220,7 @@ final class SmtpRecipientProbeTest extends TestCase
 
         $result = (new SmtpRecipientProbe(new FakeResolver($routes), $connector, 'redeemer@example.test', $this->logger, $this->clock->now(...)))->probe(self::address());
 
-        self::assertEquals(new ProbeResult($code, $text, '0'), $result);
+        self::assertEquals(new Verdict($code, $text, '0'), $result);
         self::assertSame([], $connector->attempts);
     }
 
