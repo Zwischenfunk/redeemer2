@@ -116,7 +116,9 @@ final readonly class Addresses
         // Locks the node, checks the rights and writes in one transaction.
         return $this->write(function () use ($actor, $id, $address, $targetId): array {
             $nodes = $this->access->nodes($actor, $address->nodeId, $targetId);
-            $this->editable($actor, $id, lock: true);
+            if ($this->access->addressOn($id, $address->nodeId, lock: true)->v642Pair) {
+                throw new NotFound();
+            }
             $error = DeviceRules::rangeError($address->ip6, $targetId);
             if (null !== $error) {
                 throw Rejected::fields(['id_nodes' => $error]);

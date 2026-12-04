@@ -15,7 +15,9 @@ use Doctrine\DBAL\Connection;
  *
  * Writes: open a transaction and call with lock: true. The node row is locked first, then the device or address row.
  * The row is read again after the node lock; if it is not on that node any more, the write stops with Rejected.
- * Moves lock the source and the target node in ascending id order (nodes()), so two moves cannot deadlock.
+ * Moves lock the source and the target node in ascending id order (nodes()) and then the row (deviceOn(), addressOn()
+ * with the source). A row that left the source in the meantime stops the move with Rejected, so a move locks no other
+ * node and two moves cannot deadlock.
  */
 final readonly class DeviceAccess
 {
@@ -45,12 +47,8 @@ final readonly class DeviceAccess
     public function device(Actor $actor, int $id, bool $v642, bool $lock = false): array
     {
         $node = $this->nodes->managed($actor, $this->nodeOf('SELECT id_nodes FROM devices WHERE id = ?', $id), $lock);
-        $device = $this->deviceRow($id, $lock);
-        if (null === $device || $device->isV642() !== $v642) {
-            throw new NotFound();
-        }
 
-        return $device->nodeId === $node->id ? [$device, $node] : throw self::changed();
+        return [$this->deviceOn($id, $v642, $node->id, $lock), $node];
     }
 
     /**
@@ -66,15 +64,52 @@ final readonly class DeviceAccess
     {
         $sql = 'SELECT coalesce(i.id_nodes, d.id_nodes) FROM ip6 i LEFT JOIN devices d ON d.id = i.id_devices WHERE i.id = ?';
         $node = $this->nodes->managed($actor, $this->nodeOf($sql, $id), $lock);
-        $address = $this->addressRow($id, $lock);
-        if (null === $address) {
+
+        return [$this->addressOn($id, $node->id, $lock), $node];
+    }
+
+    /**
+     * A device of the given kind on the given node, without a check of rights. For a write, lock the node first
+     * (device(), nodes()) and then call this with lock: true.
+     *
+     * @throws NotFound
+     * @throws Rejected if the device is not on that node (any more)
+     */
+    public function deviceOn(int $id, bool $v642, int $nodeId, bool $lock = false): Device
+    {
+        $device = $this->deviceRow($id, $lock);
+        if (null === $device || $device->isV642() !== $v642) {
             throw new NotFound();
         }
 
-        return $address->nodeId === $node->id ? [$address, $node] : throw self::changed();
+        return $device->nodeId === $nodeId ? $device : throw self::changed();
     }
 
-    /** A device without a check of rights, for the reload after a write. */
+    /**
+     * An IPv6 address on the given node, also through its device, without a check of rights. For a write, lock the
+     * node first (address(), nodes()) and then call this with lock: true.
+     *
+     * @throws NotFound
+     * @throws Rejected if the address is not on that node (any more)
+     */
+    public function addressOn(int $id, int $nodeId, bool $lock = false): Address
+    {
+        $row = $this->db->fetchAssociative(
+            'SELECT i.*, coalesce(i.id_nodes, d.id_nodes) AS node_id, '.self::V642_PAIR.' AS v642_pair
+               FROM ip6 i LEFT JOIN devices d ON d.id = i.id_devices WHERE i.id = ?'.($lock ? ' FOR UPDATE OF i' : ''),
+            [$id],
+        );
+        if (false === $row || null === $row['node_id']) {
+            throw new NotFound();
+        }
+        $address = Address::fromRow($row);
+
+        return $address->nodeId === $nodeId ? $address : throw self::changed();
+    }
+
+    /**
+     * A device without a check of rights, or NULL. In a write, call it only after the lock on the node of the device.
+     */
     public function deviceRow(int $id, bool $lock = false): ?Device
     {
         $row = $this->db->fetchAssociative(self::DEVICE.($lock ? ' FOR UPDATE OF d' : ''), [$id]);
@@ -100,17 +135,6 @@ final readonly class DeviceAccess
         }
 
         return $nodes;
-    }
-
-    private function addressRow(int $id, bool $lock): ?Address
-    {
-        $row = $this->db->fetchAssociative(
-            'SELECT i.*, coalesce(i.id_nodes, d.id_nodes) AS node_id, '.self::V642_PAIR.' AS v642_pair
-               FROM ip6 i LEFT JOIN devices d ON d.id = i.id_devices WHERE i.id = ?'.($lock ? ' FOR UPDATE OF i' : ''),
-            [$id],
-        );
-
-        return false === $row || null === $row['node_id'] ? null : Address::fromRow($row);
     }
 
     /** @throws NotFound */

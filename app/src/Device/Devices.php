@@ -110,7 +110,7 @@ final readonly class Devices
         // Locks the node, checks the rights and writes in one transaction.
         return $this->write(function () use ($actor, $id, $device, $targetId): array {
             $nodes = $this->access->nodes($actor, $device->nodeId, $targetId);
-            $this->access->device($actor, $id, false, lock: true);
+            $this->access->deviceOn($id, false, $device->nodeId, lock: true);
             $this->db->executeStatement('UPDATE devices SET nodemaster = false, id_nodes = ? WHERE id = ?', [$targetId, $id]);
             $this->db->executeStatement('UPDATE ip6 SET nodemaster = false WHERE id_devices = ?', [$id]);
 
