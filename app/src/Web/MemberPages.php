@@ -20,12 +20,8 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Component\Security\Csrf\CsrfToken;
-use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
-use Twig\Environment;
 
 /** `?section=member` for logged-in members: profile, create, search, delete and identity switch. */
 final readonly class MemberPages
@@ -33,8 +29,7 @@ final readonly class MemberPages
     public const SEARCH_SESSION_KEY = 'member_search';
 
     public function __construct(
-        private Environment $twig,
-        private CsrfTokenManagerInterface $csrf,
+        private HtmlPages $pages,
         private UrlGeneratorInterface $urls,
         private MemberAccounts $accounts,
         private MemberQueries $queries,
@@ -71,7 +66,7 @@ final readonly class MemberPages
         $current = $this->queries->profile($id) ?? throw new NotFound();
 
         if (!$request->isMethod('POST')) {
-            $this->assertMethod($request, ['GET', 'HEAD']);
+            $this->pages->assertMethod($request, ['GET', 'HEAD']);
 
             return $this->form($actor, $id, $current, $permission);
         }
@@ -80,7 +75,7 @@ final readonly class MemberPages
         if ('go' === ($post['transform'] ?? null)) {
             return $this->transform($request, $actor, $id);
         }
-        $this->assertToken($request, 'member_save');
+        $this->pages->assertToken($request, 'member_save');
         $outcome = $this->accounts->update($actor, $id, $post);
         $profile = $outcome->isDone()
             ? ($this->queries->profile($id) ?? $current)
@@ -94,7 +89,7 @@ final readonly class MemberPages
         if (!$this->policy->mayTransform($actor)) {
             throw new Denied();
         }
-        $this->assertToken($request, 'member_transform');
+        $this->pages->assertToken($request, 'member_transform');
         if ($targetId === $actor->originalId) {
             $this->impersonation->stop();
         } else {
@@ -111,12 +106,12 @@ final readonly class MemberPages
         }
         $permission = $this->policy->insertPermission();
         if (!$request->isMethod('POST')) {
-            $this->assertMethod($request, ['GET', 'HEAD']);
+            $this->pages->assertMethod($request, ['GET', 'HEAD']);
 
             return $this->form($actor, null, new Profile('', '', '', '', '', '', '', '', '', '', '', ''), $permission);
         }
 
-        $this->assertToken($request, 'member_create');
+        $this->pages->assertToken($request, 'member_create');
         $post = $request->request->all();
         $outcome = $this->accounts->create($actor, $post);
         if (Status::Rejected === $outcome->status) {
@@ -135,12 +130,12 @@ final readonly class MemberPages
         $profile = $this->queries->profile($id) ?? throw new NotFound();
 
         if (!$request->isMethod('POST')) {
-            $this->assertMethod($request, ['GET', 'HEAD']);
+            $this->pages->assertMethod($request, ['GET', 'HEAD']);
 
-            return $this->page('member/delete_confirm.html.twig', ['id' => $id, 'member' => $profile]);
+            return $this->pages->render('member/delete_confirm.html.twig', ['id' => $id, 'member' => $profile]);
         }
 
-        $this->assertToken($request, 'member_delete');
+        $this->pages->assertToken($request, 'member_delete');
 
         return $this->result($this->accounts->delete($actor, $id), 'Benutzer löschen');
     }
@@ -157,7 +152,7 @@ final readonly class MemberPages
         $input = null;
 
         if ($request->isMethod('POST')) {
-            $this->assertToken($request, 'member_search');
+            $this->pages->assertToken($request, 'member_search');
             $post = $request->request->all();
             $term = $post['search'] ?? '';
             $in = SearchFilter::parseGroups(is_string($post['ingroups'] ?? '') ? ($post['ingroups'] ?? '') : '-');
@@ -176,14 +171,14 @@ final readonly class MemberPages
                 $messages[] = 'Bitte die markierten Felder korrigieren.';
                 $input = $post;
 
-                return $this->page('member/search.html.twig', ['filter' => $filter, 'rows' => null, 'errors' => $errors, 'messages' => $messages, 'raw' => $input], Response::HTTP_UNPROCESSABLE_ENTITY);
+                return $this->pages->render('member/search.html.twig', ['filter' => $filter, 'rows' => null, 'errors' => $errors, 'messages' => $messages, 'raw' => $input], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
             $session->set(self::SEARCH_SESSION_KEY, $filter->toArray());
 
             return new RedirectResponse($request->getRequestUri(), Response::HTTP_MOVED_PERMANENTLY, ['Cache-Control' => 'private, no-store']);
         }
 
-        $this->assertMethod($request, ['GET', 'HEAD']);
+        $this->pages->assertMethod($request, ['GET', 'HEAD']);
         $rows = null;
         if ($filter->isSpecific()) {
             $rows = $this->queries->search($filter, $actor->isAdmin());
@@ -191,7 +186,7 @@ final readonly class MemberPages
             $messages[] = 'Such-String zu kurz';
         }
 
-        return $this->page('member/search.html.twig', [
+        return $this->pages->render('member/search.html.twig', [
             'filter' => $filter, 'rows' => $rows, 'errors' => [], 'messages' => $messages, 'raw' => null,
             'mayDelete' => $this->policy->mayDelete($actor), 'roleNames' => $this->queries->roleNames(),
             'limit' => $filter->limited ? 30 : 150,
@@ -224,7 +219,7 @@ final readonly class MemberPages
             default => Response::HTTP_BAD_GATEWAY,
         };
 
-        return $this->page('member/form.html.twig', [
+        return $this->pages->render('member/form.html.twig', [
             'id' => $id,
             'member' => $profile->toArray(),
             'editable' => $permission->fields,
@@ -245,13 +240,7 @@ final readonly class MemberPages
             default => Response::HTTP_BAD_GATEWAY,
         };
 
-        return $this->page('member/result.html.twig', ['outcome' => $outcome, 'title' => $title, 'memberId' => $memberId], $status);
-    }
-
-    /** @param array<string, mixed> $parameters */
-    private function page(string $template, array $parameters, int $status = Response::HTTP_OK): Response
-    {
-        return new Response($this->twig->render($template, $parameters), $status, ['Cache-Control' => 'private, no-store']);
+        return $this->pages->render('member/result.html.twig', ['outcome' => $outcome, 'title' => $title, 'memberId' => $memberId], $status);
     }
 
     private function targetId(Request $request, ?int $default): int
@@ -263,22 +252,6 @@ final readonly class MemberPages
         $id = is_string($raw) ? filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
 
         return false === $id ? throw new NotFoundHttpException() : $id;
-    }
-
-    private function assertToken(Request $request, string $id): void
-    {
-        $token = $request->request->all()['_csrf_token'] ?? null;
-        if (!is_string($token) || !$this->csrf->isTokenValid(new CsrfToken($id, $token))) {
-            throw new AccessDeniedHttpException('Invalid CSRF token.');
-        }
-    }
-
-    /** @param list<string> $allowed */
-    private function assertMethod(Request $request, array $allowed): void
-    {
-        if (!in_array($request->getMethod(), $allowed, true)) {
-            throw new MethodNotAllowedHttpException($allowed);
-        }
     }
 
     /**

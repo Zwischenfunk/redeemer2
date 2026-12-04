@@ -22,11 +22,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Security\Csrf\CsrfToken;
-use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
-use Twig\Environment;
 
 /**
  * `?section=devices`, `?section=ip6` and `?section=v642` for logged-in members: the devices and IPv6 addresses of a
@@ -38,8 +34,7 @@ final readonly class DevicePages
     private const TEXT_FIELDS = ['name', 'antenna', 'hardware', 'ssid', 'mac', 'ip6', 'ids', 'id_ips'];
 
     public function __construct(
-        private Environment $twig,
-        private CsrfTokenManagerInterface $csrf,
+        private HtmlPages $pages,
         private LoggerInterface $logger,
         private NodeAccess $nodes,
         private DeviceAccess $access,
@@ -79,10 +74,10 @@ final readonly class DevicePages
 
     private function overview(Request $request, Actor $actor): Response
     {
-        $this->assertMethod($request, ['GET', 'HEAD']);
+        $this->pages->assertMethod($request, ['GET', 'HEAD']);
         $node = $this->nodes->managed($actor, $this->id($request, 'id_nodes'));
 
-        return $this->page('device/list.html.twig', [
+        return $this->pages->render('device/list.html.twig', [
             'node' => $node,
             'devices' => $this->queries->devices($node->id),
             'addresses' => $this->queries->addresses($node->id),
@@ -99,12 +94,12 @@ final readonly class DevicePages
         // Renders the form with the given values and the errors of a rejected post.
         $render = fn (array $values, ?Rejected $rejected = null): Response => $this->form('device', $node, $device, $values, $rejected);
         if (!$request->isMethod('POST')) {
-            $this->assertMethod($request, ['GET', 'HEAD']);
+            $this->pages->assertMethod($request, ['GET', 'HEAD']);
 
             return $render(null === $device ? ['smokeping' => true] : self::deviceValues($device));
         }
 
-        $this->assertToken($request, 'device_'.$action);
+        $this->pages->assertToken($request, 'device_'.$action);
         $post = $request->request->all();
         try {
             null === $device ? $this->devices->create($actor, $node->id, $post) : $this->devices->update($actor, $device->id, $post);
@@ -125,14 +120,14 @@ final readonly class DevicePages
             'devices' => $this->queries->mainDevices($node->id) + (null === $address?->deviceId ? [] : [$address->deviceId => (string) $address->name]),
         ]);
         if (!$request->isMethod('POST')) {
-            $this->assertMethod($request, ['GET', 'HEAD']);
+            $this->pages->assertMethod($request, ['GET', 'HEAD']);
 
             return $render(null === $address
                 ? ['smokeping' => true, 'dns_forward' => true, 'dns_reverse' => true, 'ids' => '']
                 : self::addressValues($address));
         }
 
-        $this->assertToken($request, 'ip6_'.$action);
+        $this->pages->assertToken($request, 'ip6_'.$action);
         $post = $request->request->all();
         try {
             null === $address ? $this->addresses->create($actor, $node->id, $post) : $this->addresses->update($actor, $address->id, $post);
@@ -157,14 +152,14 @@ final readonly class DevicePages
             'free' => $this->queries->freeV642(),
         ]);
         if (!$request->isMethod('POST')) {
-            $this->assertMethod($request, ['GET', 'HEAD']);
+            $this->pages->assertMethod($request, ['GET', 'HEAD']);
 
             return $render(null === $device
                 ? ['smokeping' => true, 'dns_forward' => true, 'dns_reverse' => true, 'id_ips' => '']
                 : ['id_ips' => (string) $device->ipsId] + self::deviceValues($device) + $this->queries->v642Flags($device->id));
         }
 
-        $this->assertToken($request, 'v642_'.$action);
+        $this->pages->assertToken($request, 'v642_'.$action);
         $post = $request->request->all();
         try {
             if (null === $device) {
@@ -186,12 +181,12 @@ final readonly class DevicePages
         $id = $this->id($request, 'id');
         [$subject, $node] = 'ip6' === $section ? $this->addresses->editable($actor, $id) : $this->access->device($actor, $id, 'v642' === $section);
         if (!$request->isMethod('POST')) {
-            $this->assertMethod($request, ['GET', 'HEAD']);
+            $this->pages->assertMethod($request, ['GET', 'HEAD']);
 
-            return $this->page('device/confirm.html.twig', ['section' => $section, 'subject' => $subject, 'node' => $node]);
+            return $this->pages->render('device/confirm.html.twig', ['section' => $section, 'subject' => $subject, 'node' => $node]);
         }
 
-        $this->assertToken($request, ['devices' => 'device', 'ip6' => 'ip6', 'v642' => 'v642'][$section].'_delete');
+        $this->pages->assertToken($request, ['devices' => 'device', 'ip6' => 'ip6', 'v642' => 'v642'][$section].'_delete');
         $deleted = match ($section) {
             'devices' => $this->devices->delete($actor, $id),
             'v642' => $this->devices->deleteV642($actor, $id),
@@ -211,17 +206,17 @@ final readonly class DevicePages
             throw new Rejected('Adressen aus dem Userblock eines Nodes bleiben auf diesem Node.');
         }
         // Renders the move form with the chosen target and the errors.
-        $render = fn (?string $target, ?Rejected $rejected = null): Response => $this->page('device/move.html.twig', [
+        $render = fn (?string $target, ?Rejected $rejected = null): Response => $this->pages->render('device/move.html.twig', [
             'kind' => $kind, 'subject' => $subject, 'node' => $node, 'targets' => $this->queries->managedNodes($actor->effectiveId),
             'target' => $target ?? (string) $node->id, 'errors' => $rejected->errors ?? [], 'message' => $rejected?->getMessage(),
         ], null === $rejected ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY);
         if (!$request->isMethod('POST')) {
-            $this->assertMethod($request, ['GET', 'HEAD']);
+            $this->pages->assertMethod($request, ['GET', 'HEAD']);
 
             return $render(null);
         }
 
-        $this->assertToken($request, $kind.'_move');
+        $this->pages->assertToken($request, $kind.'_move');
         $post = $request->request->all();
         try {
             [, $target] = 'device' === $kind ? $this->devices->move($actor, $id, $post) : $this->addresses->move($actor, $id, $post);
@@ -242,7 +237,7 @@ final readonly class DevicePages
      */
     private function form(string $kind, Node $node, Device|Address|null $subject, array $values, ?Rejected $rejected, array $extra = []): Response
     {
-        return $this->page('device/form.html.twig', [
+        return $this->pages->render('device/form.html.twig', [
             'kind' => $kind, 'node' => $node, 'subject' => $subject, 'values' => $values,
             'errors' => $rejected->errors ?? [], 'message' => $rejected?->getMessage(),
         ] + $extra, null === $rejected ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -251,13 +246,7 @@ final readonly class DevicePages
     /** @param list<string> $messages */
     private function result(?Node $node, string $status, array $messages, int $code = Response::HTTP_OK): Response
     {
-        return $this->page('device/result.html.twig', ['node' => $node, 'status' => $status, 'messages' => $messages], $code);
-    }
-
-    /** @param array<string, mixed> $parameters */
-    private function page(string $template, array $parameters, int $status = Response::HTTP_OK): Response
-    {
-        return new Response($this->twig->render($template, $parameters), $status, ['Cache-Control' => 'private, no-store']);
+        return $this->pages->render('device/result.html.twig', ['node' => $node, 'status' => $status, 'messages' => $messages], $code);
     }
 
     /** @return array<string, string|bool> */
@@ -301,21 +290,5 @@ final readonly class DevicePages
     private function id(Request $request, string $parameter): int
     {
         return DeviceRules::id($request->query->all(), $parameter) ?? throw new NotFoundHttpException();
-    }
-
-    private function assertToken(Request $request, string $id): void
-    {
-        $token = $request->request->all()['_csrf_token'] ?? null;
-        if (!is_string($token) || !$this->csrf->isTokenValid(new CsrfToken($id, $token))) {
-            throw new AccessDeniedHttpException('Invalid CSRF token.');
-        }
-    }
-
-    /** @param list<string> $allowed */
-    private function assertMethod(Request $request, array $allowed): void
-    {
-        if (!in_array($request->getMethod(), $allowed, true)) {
-            throw new MethodNotAllowedHttpException($allowed);
-        }
     }
 }
