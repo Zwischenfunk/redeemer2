@@ -1,4 +1,5 @@
-.PHONY: rewrite-up rewrite-test rewrite-probe rewrite-down rewrite-lint rewrite-audit rewrite-qa
+.PHONY: rewrite-up rewrite-test rewrite-probe rewrite-down rewrite-lint rewrite-audit rewrite-qa \
+	rewrite-release-version-required rewrite-release rewrite-release-verify rewrite-release-selftest rewrite-release-smoke
 
 # Isolated rewrite stack, see app/docs/teststack.md
 REWRITE = docker compose -p redeemer-rewrite -f compose.rewrite.yaml
@@ -28,7 +29,7 @@ rewrite-probe: rewrite-up
 rewrite-down:
 	$(REWRITE) --profile tools down --volumes --remove-orphans
 
-# Static checks without the stack: composer validate, PHP/Twig/YAML lint, PHPStan, workflow lint
+# Static checks without the stack: composer validate, PHP/Twig/YAML lint, PHPStan, workflow lint, release script self-tests
 rewrite-lint:
 	$(REWRITE) build php
 	$(REWRITE) run --rm composer composer install --no-interaction --prefer-dist
@@ -38,6 +39,7 @@ rewrite-lint:
 	$(REWRITE) run --rm --no-deps tools php bin/console lint:yaml config
 	$(REWRITE) run --rm --no-deps tools vendor/bin/phpstan analyse --no-progress --memory-limit=512M
 	docker run --rm -v "$(CURDIR):/repo" -w /repo rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 -color
+	$(MAKE) --no-print-directory rewrite-release-selftest
 
 # Checks composer.lock against the advisory database (needs the internet, so it runs in the composer container)
 rewrite-audit:
@@ -45,3 +47,40 @@ rewrite-audit:
 
 # Everything the CI runs: static checks, dependency audit, full PHPUnit suite
 rewrite-qa: rewrite-lint rewrite-audit rewrite-test
+
+# Release archive, see app/docs/release.md. VERSION is required (x.y.z), COMMIT defaults to HEAD.
+RELEASE_DIR ?= dist
+COMMIT ?= HEAD
+RELEASE_ARCHIVE = $(RELEASE_DIR)/redeemer-$(VERSION).tar.gz
+# Own compose project and ports for the smoke stack, so it never stops the development stack
+REWRITE_SMOKE = docker compose -p redeemer-release-smoke -f compose.rewrite.yaml
+REWRITE_SMOKE_HTTP_PORT ?= 18482
+REWRITE_SMOKE_MAIL_UI_PORT ?= 18483
+
+# Stops the release targets early when VERSION is missing
+rewrite-release-version-required:
+	@test -n "$(VERSION)" || { echo "VERSION is required, e.g. make $(MAKECMDGOALS) VERSION=1.2.3" >&2; exit 2; }
+
+# Builds $(RELEASE_DIR)/redeemer-VERSION.tar.gz(.sha256) from COMMIT with the locked production vendor/, then verifies it
+rewrite-release: rewrite-release-version-required
+	$(REWRITE) build php
+	REWRITE="$(REWRITE)" docker/rewrite/release/build.sh "$(VERSION)" "$(COMMIT)" "$(RELEASE_DIR)"
+	$(MAKE) --no-print-directory rewrite-release-verify
+
+# Checks checksum, file list, forbidden content and REVISION (= COMMIT) of an existing archive.
+# COMMIT is resolved first in its own command, so an unknown COMMIT stops the target.
+rewrite-release-verify: rewrite-release-version-required
+	@commit=$$(git rev-parse --verify --quiet "$(COMMIT)^{commit}") || { echo "COMMIT '$(COMMIT)' is not a known commit" >&2; exit 1; }; \
+		echo "docker/rewrite/release/verify.sh $(RELEASE_ARCHIVE) $$commit"; \
+		docker/rewrite/release/verify.sh "$(RELEASE_ARCHIVE)" "$$commit"
+
+# Proves with synthetic archives that the verification rejects forbidden content, and checks the tag and
+# release-notes helpers of the release workflow (no Docker needed)
+rewrite-release-selftest:
+	docker/rewrite/release/verify-selftest.sh "$(RELEASE_DIR)/verify-selftest"
+	docker/rewrite/release/publish-selftest.sh "$(RELEASE_DIR)/publish-selftest"
+
+# Verifies, unpacks and boots the archive in its own stack under /wien/ (no Composer), checks login and blocked paths, tears down
+rewrite-release-smoke: rewrite-release-version-required
+	REWRITE="$(REWRITE_SMOKE)" REWRITE_HTTP_PORT="$(REWRITE_SMOKE_HTTP_PORT)" REWRITE_MAIL_UI_PORT="$(REWRITE_SMOKE_MAIL_UI_PORT)" \
+		docker/rewrite/release/smoke.sh "$(RELEASE_ARCHIVE)" "$(RELEASE_DIR)/smoke"

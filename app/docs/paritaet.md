@@ -48,11 +48,11 @@ Gerätebesitz folgt dem Node, IPv6 dem Node bzw. Gerät.
 Rewrite POST+CSRF, siehe A-1). *POST* = schon im Altsystem POST (`do=true`),
 im Rewrite zusätzlich CSRF.
 
-**Test-Spalte**: Benennung `Feature › Szenario`; Stack-Tests laufen mit PHPUnit (#3, siehe
-[teststack.md](teststack.md)); das Werkzeug für Browser-Szenarien legt #4 fest, die Namen
-bleiben davon unabhängig.
-Die Szenarien sind in den Folge-Issues zu schreiben; die ID der Matrixzeile
-steht als Tag (`@PAR-…`) am Szenario. „Altbestand“ nennt vorhandene Evidenz
+**Test column**: concrete PHPUnit tests as `` `ShortClassName::testMethod` ``; stack tests run with PHPUnit
+(#3, see [teststack.md](teststack.md)). In 3.3–3.5 the negative tests (foreign object or missing right → denied)
+follow the marker `neg:`. A script test (`` `name.test.cjs` ``, Node `--test` in `tests/Js`) adds to a PHPUnit
+reference, but never replaces it. The guard `tests/Docs/ParityMatrixTest` checks this without the stack
+(section 7.6). „Altbestand“ nennt vorhandene Evidenz
 in `tests/e2e/test-local-web.py` (Abschnitt 8); sie ersetzt den Rewrite-Test
 nicht.
 
@@ -75,119 +75,119 @@ Zeichen `" ' < > # % { } | ^ ~ [ ] \`` ergeben im Altsystem 400.
 
 | ID | Alt-URL / Methode | Rolle, Objektbezug | Erwartetes Ergebnis | Seiteneffekte (SQL / LDAP / Mail) | Issue | Test |
 |---|---|---|---|---|---|---|
-| PAR-AUTH-01 | `GET /` ohne Sitzung | anon | Login-Formular (Felder `nickname`, `password`, `CSRFtoken`), Cookie `CSRFtoken` (5 min) | – | #5 | `auth.feature › Login-Formular setzt CSRF-Cookie` |
-| PAR-AUTH-02 | `POST /` (`nickname`, `password`, `CSRFtoken`) | anon | Erfolg: 301 auf die angeforderte URI, Header `X-Login-OK: User=<nick>; Id=<id>`, CSRF-Cookie gelöscht, Sitzung angelegt (siehe Abschnitt 4) | LDAP: Suche (genau 1 Treffer, `posixAccount`/`uid`), Bind als Benutzer. SQL: `members` mit `id>0 AND id=uidnumber`, `member_login(lower(nick))` setzt `last_login`, Rollen aus `members_roles` | #5 | `auth.feature › Browser-Login mit Legacy-Header` |
-| PAR-AUTH-03 | `POST /` mit falschem Passwort | anon | Seite mit „User/Password missmatch“, Header `X-Login-Failed: User/Password error` | LDAP-Bind schlägt fehl; kein `member_login` | #5 | `auth.feature › Falsches Passwort` |
-| PAR-AUTH-04 | `POST /` mit `nickname` und `password`, ohne Cookie/Feld `CSRFtoken` (ohne beide Felder nur das Login-Formular) | anon | 406 | – | #5 | `auth.feature › Login ohne CSRF-Token` |
-| PAR-AUTH-05 | `POST /` mit `nickname`, `password` und abweichendem `CSRFtoken` | anon | 401 | – | #5 | `auth.feature › Login mit falschem CSRF-Token` |
-| PAR-AUTH-06 | `POST /` mit Nutzer ohne SQL-Mitglied (LDAP-UID ≠ `members.id`) | anon | Anmeldung abgelehnt wie PAR-AUTH-03 | LDAP-Bind erfolgt, SQL-Abgleich schlägt fehl | #5 | `auth.feature › LDAP-Nutzer ohne Mitgliedssatz` |
-| PAR-AUTH-07 | `GET /?logoff=true` | Mitglied | Sitzung zerstört, Redirect auf Login | – | #5 | `auth.feature › Logout` |
-| PAR-AUTH-08 | Sitzungs-Cookie | alle | `SameSite=Strict`, `Secure` (abschaltbar über Konfiguration); Sitzung wird verworfen, wenn die gespeicherte URI nicht zur Basis passt | – | #5 | `auth.feature › Sitzungs-Cookie-Attribute` |
-| PAR-AUTH-09 | `GET /?section=pwdreset` | anon | Formular: Nickname, falls nicht vorbelegt E-Mail statt Nickname; CSRF-Token | – | #6 | `reset.feature › Formular` |
-| PAR-AUTH-10 | `POST /?section=pwdreset&action=reset` | anon; Treffer über Nickname oder `lower(email)`, `id>0` | Erfolg: „Password was reset. Check your mail …“. Mehr als ein Treffer oder keiner: Fehlermeldung ohne Änderung | LDAP: Passwort per Service-Konto (Filter `uidNumber`) neu gesetzt. Mail an Mitglied: „This is your new password:“ plus Portal-URL. Der Schalter `MEMBER_SUBSCRIBE_MAIL` betrifft diese Mail nicht | #6 | `reset.feature › Passwort zurücksetzen mit Mail` |
-| PAR-AUTH-11 | Reset mit mehrdeutigem Treffer | anon | Fehler, kein LDAP-Schreibzugriff, keine Mail | – | #6 | `reset.feature › Mehrdeutiger Treffer` |
-| PAR-NAV-01 | Menü „Hauptseite“ `GET /` | Mitglied | Startseite (HOME-*) | – | #5 | `nav.feature › Menü Hauptseite` |
-| PAR-NAV-02 | Menü „Benutzerdaten“ `GET ?section=member&action=update` | Mitglied | Eigenes Profil (MEM-04) | – | #5 | `nav.feature › Menü Benutzerdaten` |
-| PAR-NAV-03 | Menü „Nodes“ `GET ?section=nodes` | Mitglied | Node-Übersicht (NODE-01) | – | #5 | `nav.feature › Menü Nodes` |
-| PAR-NAV-04 | Menü VoIP / Phonebook | Mitglied | Externe Links, siehe EXT-01/EXT-02 | – | #5 | `nav.feature › Externe Menülinks` |
-| PAR-NAV-05 | Menü „Logout“ | Mitglied | `GET ?logoff=true`, siehe PAR-AUTH-07 | – | #5 | `nav.feature › Menü Logout` |
-| PAR-NAV-06 | Admin-Leiste | Admin, Superuser | Zusatzleiste sichtbar: „Benutzer anlegen“, „User-ID ändern“, Suchformular; für Mitglieder unsichtbar | – | #5 | `nav.feature › Admin-Leiste nur für Admin und Superuser` |
-| PAR-NAV-07 | Impersonation-Anzeige | Admin im fremden Kontext | Goldener Hintergrund, Nickname rot; Rückweg auf eigene Identität möglich | – | #6 | `nav.feature › Impersonation-Anzeige` |
-| PAR-NAV-08 | Fußzeile | angemeldet | Zeigt Typ der Client-Adresse (IPv4/IPv6) | – | #5 | `nav.feature › Fußzeile Adresstyp` |
+| PAR-AUTH-01 | `GET /` ohne Sitzung | anon | Login-Formular (Felder `nickname`, `password`, `CSRFtoken`), Cookie `CSRFtoken` (5 min) | – | #5 | `BrowserLoginTest::testLoginFormSetsAFiveMinuteCsrfCookie` |
+| PAR-AUTH-02 | `POST /` (`nickname`, `password`, `CSRFtoken`) | anon | Erfolg: 301 auf die angeforderte URI, Header `X-Login-OK: User=<nick>; Id=<id>`, CSRF-Cookie gelöscht, Sitzung angelegt (siehe Abschnitt 4) | LDAP: Suche (genau 1 Treffer, `posixAccount`/`uid`), Bind als Benutzer. SQL: `members` mit `id>0 AND id=uidnumber`, `member_login(lower(nick))` setzt `last_login`, Rollen aus `members_roles` | #5 | `BrowserLoginTest::testBrowserLoginRotatesSessionAndRecordsSuccessfulLogin`, `BrowserLoginTest::testLegacyIndexLoginPreservesRequestedUri` |
+| PAR-AUTH-03 | `POST /` mit falschem Passwort | anon | Seite mit „User/Password missmatch“, Header `X-Login-Failed: User/Password error` | LDAP-Bind schlägt fehl; kein `member_login` | #5 | `BrowserLoginTest::testInvalidCredentialsDoNotCreateIdentityOrRecordLogin` |
+| PAR-AUTH-04 | `POST /` mit `nickname` und `password`, ohne Cookie/Feld `CSRFtoken` (ohne beide Felder nur das Login-Formular) | anon | 406 | – | #5 | `BrowserLoginTest::testCsrfMustMatchBothTheBrowserAndItsSession`, `BrowserLoginTest::testPostWithoutCredentialsShowsOnlyTheLoginForm` |
+| PAR-AUTH-05 | `POST /` mit `nickname`, `password` und abweichendem `CSRFtoken` | anon | 401 | – | #5 | `BrowserLoginTest::testCsrfMustMatchBothTheBrowserAndItsSession` |
+| PAR-AUTH-06 | `POST /` mit Nutzer ohne SQL-Mitglied (LDAP-UID ≠ `members.id`) | anon | Anmeldung abgelehnt wie PAR-AUTH-03 | LDAP-Bind erfolgt, SQL-Abgleich schlägt fehl | #5 | `BrowserLoginTest::testInvalidCredentialsDoNotCreateIdentityOrRecordLogin`, `BrowserLoginTest::testMultipleLdapMatchesAreRejected` |
+| PAR-AUTH-07 | `GET /?logoff=true` | Mitglied | Sitzung zerstört, Redirect auf Login | – | #5 | `BrowserLoginTest::testOnlyPostWithCsrfLogsOut`, `WriteProtectionTest::testLegacyGetOfPostOnlyEndpointsIsRejected` |
+| PAR-AUTH-08 | Sitzungs-Cookie | alle | `SameSite=Strict`, `Secure` (abschaltbar über Konfiguration); Sitzung wird verworfen, wenn die gespeicherte URI nicht zur Basis passt | – | #5 | `KernelConfigTest::testSessionCookieIsConfiguredFromEnvironment`, `BrowserLoginTest::testBrowserLoginRotatesSessionAndRecordsSuccessfulLogin`, `BrowserLoginTest::testAdminWinsOverSuperuserAndRoleRevocationInvalidatesSession` |
+| PAR-AUTH-09 | `GET /?section=pwdreset` | anon | Formular: Nickname, falls nicht vorbelegt E-Mail statt Nickname; CSRF-Token | – | #6 | `PasswordResetTest::testFormOffersEmailOrPrefilledNickname` |
+| PAR-AUTH-10 | `POST /?section=pwdreset&action=reset` | anon; Treffer über Nickname oder `lower(email)`, `id>0` | Erfolg: „Password was reset. Check your mail …“. Mehr als ein Treffer oder keiner: Fehlermeldung ohne Änderung | LDAP: Passwort per Service-Konto (Filter `uidNumber`) neu gesetzt. Mail an Mitglied: „This is your new password:“ plus Portal-URL. Der Schalter `MEMBER_SUBSCRIBE_MAIL` betrifft diese Mail nicht | #6 | `PasswordResetTest::testResetByEmailChangesLdapPasswordAndMailsIt`, `PasswordResetTest::testResetByNickname`, `PasswordResetTest::testNoMatchChangesNothing`, `PasswordResetTest::testMissingOrWrongTokenIsRefusedWithoutChange` |
+| PAR-AUTH-11 | Reset mit mehrdeutigem Treffer | anon | Fehler, kein LDAP-Schreibzugriff, keine Mail | – | #6 | `PasswordResetTest::testAmbiguousEmailChangesNothing` |
+| PAR-NAV-01 | Menü „Hauptseite“ `GET /` | Mitglied | Startseite (HOME-*) | – | #5 | `NavigationTest::testMenuEntryOpensItsPage` |
+| PAR-NAV-02 | Menü „Benutzerdaten“ `GET ?section=member&action=update` | Mitglied | Eigenes Profil (MEM-04) | – | #5 | `NavigationTest::testMenuEntryOpensItsPage` |
+| PAR-NAV-03 | Menü „Nodes“ `GET ?section=nodes` | Mitglied | Node-Übersicht (NODE-01) | – | #5 | `NavigationTest::testMenuEntryOpensItsPage` |
+| PAR-NAV-04 | Menü VoIP / Phonebook | Mitglied | Externe Links, siehe EXT-01/EXT-02 | – | #5 | `NavigationTest::testVoipAndPhonebookAreUnchangedExternalLinks` |
+| PAR-NAV-05 | Menü „Logout“ | Mitglied | `GET ?logoff=true`, siehe PAR-AUTH-07 | – | #5 | `NavigationTest::testLogoutIsAPostFormInTheMenu` |
+| PAR-NAV-06 | Admin-Leiste | Admin, Superuser | Zusatzleiste sichtbar: „Benutzer anlegen“, „User-ID ändern“, Suchformular; für Mitglieder unsichtbar | – | #5 | `NavigationTest::testAdminBarOnlyForAdminAndSuperuser`, `BrowserLoginTest::testProfileAndNavigationUseMemberAndDatabaseRole` |
+| PAR-NAV-07 | Impersonation-Anzeige | Admin im fremden Kontext | Goldener Hintergrund, Nickname rot; Rückweg auf eigene Identität möglich | – | #6 | `ImpersonationTest::testAdminSwitchesToMemberAndSeesThatIdentityVisibly`, `ImpersonationTest::testReturnToOriginalIdentity` |
+| PAR-NAV-08 | Fußzeile | angemeldet | Zeigt Typ der Client-Adresse (IPv4/IPv6) | – | #5 | `NavigationTest::testFooterShowsTheAddressFamily` |
 
 ### 3.2 Startseite (#5)
 
 | ID | Alt-URL / Methode | Rolle, Objektbezug | Erwartetes Ergebnis | Seiteneffekte | Issue | Test |
 |---|---|---|---|---|---|---|
-| PAR-HOME-01 | `GET /` | Mitglied | Mitgliedschaftsstatus aus Rollen 3 ordentlich, 4 außerordentlich, 5 kein, 6 fördernd, 7 Ehren; ohne Rolle „unbestimmt“ plus Link auf das Antragsformular | – | #5 | `home.feature › Mitgliedschaftsstatus` |
-| PAR-HOME-02 | `GET /` | Rollen 3, 4, 7 (**bedingt**) | Zählung der Vereinsmitglieder sichtbar; sonst nicht. Die Altlogik wertet das niedrigste Rollenlabel aus (Mischfälle wie 3+5 oder 3+6 zeigen sie nicht); der Paritätstest legt das tatsächliche Verhalten fest | – | #5 | `home.feature › Mitgliederzahlen nur für Vereinsrollen` |
-| PAR-HOME-03 | `GET /` | Mitglied | Eigene Daten (Name, Adresse, Telefon, E-Mail) mit Statussymbol der Mailboxprüfung | Browser ruft MAIL-01 auf | #5, #8 | `home.feature › Eigene Daten mit Mailstatus` |
-| PAR-HOME-04 | `GET /` | Mitglied mit offenen Übergabevorschlägen (**bedingt**) | Hinweis mit Anzahl offener Owner-/Tech-C-Vorschläge an mich | – | #5, #7 | `home.feature › Hinweis auf offene Vorschläge` |
-| PAR-HOME-05 | `GET /` | Mitglied mit Nodes | Statistik je Node/Gerät: online, wenn `last_seen` jünger als 4 h (nicht Mitternacht-Platzhalter); Spalte v4 immer, v6 nur wenn IPv6 vorhanden; Prozent grün >60, orange >30, sonst rot; Summenzeile bei mehr als einer Gruppe | – | #5 | `home.feature › Onlinestatistik` |
-| PAR-HOME-06 | `GET /` | Mitglied ohne Nodes | „Du hast noch keine Knoten angelegt.“ | – | #5 | `home.feature › Keine Nodes` |
+| PAR-HOME-01 | `GET /` | Mitglied | Mitgliedschaftsstatus aus Rollen 3 ordentlich, 4 außerordentlich, 5 kein, 6 fördernd, 7 Ehren; ohne Rolle „unbestimmt“ plus Link auf das Antragsformular | – | #5 | `HomePageTest::testStatusAndCountsFollowTheRoles`, `HomePageTest::testMemberWithoutRoleSeesTheApplicationForm` |
+| PAR-HOME-02 | `GET /` | Rollen 3, 4, 7 (**bedingt**) | Zählung der Vereinsmitglieder sichtbar; sonst nicht. Die Altlogik wertet das niedrigste Rollenlabel aus (Mischfälle wie 3+5 oder 3+6 zeigen sie nicht); der Paritätstest legt das tatsächliche Verhalten fest | – | #5 | `HomePageTest::testStatusAndCountsFollowTheRoles`, `BrowserLoginTest::testDashboardShowsOwnerTechCAndIpStatistics` |
+| PAR-HOME-03 | `GET /` | Mitglied | Eigene Daten (Name, Adresse, Telefon, E-Mail) mit Statussymbol der Mailboxprüfung | Browser ruft MAIL-01 auf | #5, #8 | `HomePageTest::testOwnDataWithMailboxStatus`, `MailboxStatusPagesTest::testHomePageShowsTheStatusOfTheOwnAddress` |
+| PAR-HOME-04 | `GET /` | Mitglied mit offenen Übergabevorschlägen (**bedingt**) | Hinweis mit Anzahl offener Owner-/Tech-C-Vorschläge an mich | – | #5, #7 | `BrowserLoginTest::testDashboardShowsPendingProposalAndNoNodes`, `NodeHandoverTest::testOwnerHandsNodeOverCompletelyByMailAddress` |
+| PAR-HOME-05 | `GET /` | Mitglied mit Nodes | Statistik je Node/Gerät: online, wenn `last_seen` jünger als 4 h (nicht Mitternacht-Platzhalter); Spalte v4 immer, v6 nur wenn IPv6 vorhanden; Prozent grün >60, orange >30, sonst rot; Summenzeile bei mehr als einer Gruppe | – | #5 | `HomePageTest::testOnlineStatisticsUseFourHoursAndColours`, `HomePageTest::testIpv6ColumnsOnlyWithIpv6Addresses` |
+| PAR-HOME-06 | `GET /` | Mitglied ohne Nodes | „Du hast noch keine Knoten angelegt.“ | – | #5 | `BrowserLoginTest::testDashboardShowsPendingProposalAndNoNodes`, `NodeCrudTest::testMemberCreatesNodeAsOwnerAndTechContact` |
 
 ### 3.3 Mitglieder (#6)
 
 | ID | Alt-URL / Methode | Rolle, Objektbezug | Erwartetes Ergebnis | Seiteneffekte | Issue | Test |
 |---|---|---|---|---|---|---|
-| PAR-MEM-01 | `GET ?section=member&action=insert` | Admin, Superuser (**bedingt**) | Formular Neuanlage | – | #6 | `members.feature › Anlageformular` |
-| PAR-MEM-02 | `POST ?section=member&action=insert` (`do=true`) | Admin, Superuser | Mitglied angelegt, Erfolgsseite | Reihenfolge: LDAP-Add (uidNumber/gidNumber −1; leeres Passwort → 8 Zeichen generiert), SQL `insertmember(lower(nick), …)`, LDAP `uidNumber/gidNumber := members.id`, Mail „Frontend Zugangsdaten“ (Absender `MEMBER_SUBSCRIBE_MAIL_FROM`; abschaltbar mit `MEMBER_SUBSCRIBE_MAIL`) | #6 | `members.feature › Neuanlage mit LDAP, SQL, ID-Zuordnung und Mail` |
-| PAR-MEM-03 | wie MEM-02, Zuordnung der LDAP-ID scheitert | Admin | Fehler „LDAP-ID konnte nicht zugeordnet werden“, **keine** Mail | LDAP/SQL-Satz bleibt zurück (Teilzustand, wird im Rewrite explizit gemeldet, A-7) | #6 | `members.feature › Fehler bei ID-Zuordnung ohne Mail` |
-| PAR-MEM-04 | `GET ?section=member&action=update` | Mitglied (eigene Daten) | Formular mit eigenen Daten; Passwortfeld nur für die eigene ID; Namen nur für Admin änderbar | – | #6 | `members.feature › Eigenes Profil anzeigen` |
-| PAR-MEM-05 | `POST ?section=member&action=update` | Mitglied (eigen) | Profil gespeichert | LDAP `update_member` (givenName, sn, mail, userPassword), SQL `updatemember(…)` nur nach LDAP-Erfolg | #6 | `members.feature › Eigenes Profil speichern` |
-| PAR-MEM-06 | `GET/POST ?section=member&action=update&id=N` | Admin, beliebiges Mitglied | Vollformular inkl. Namen | wie MEM-05 | #6 | `members.feature › Admin ändert fremdes Profil` |
-| PAR-MEM-07 | wie MEM-06 (`mini=true`) | Superuser, fremdes Mitglied (**bedingt**) | Eingeschränktes Formular: nur Telefon, Mobil, E-Mail änderbar | wie MEM-05, nur diese Felder; ein mitgesendetes Passwort wird im Altsystem ebenfalls nach LDAP (`userPassword`) geschrieben (Paritätstest legt fest, ob das nur für die eigene ID gilt) | #6 | `members.feature › Superuser ändert nur Kontaktfelder` |
-| PAR-MEM-08 | Rollenfeld im Profil (`USER_ROLES`: `[Label, benötigte Rolle, Rollen-IDs]`) | Mitglied nur selbst; Admin beliebig (**bedingt**) | Checkbox bei einer Rolle, Auswahl bei mehreren; Nicht-Admins nur eigene Rolle; im Impersonationsmodus keine Rollen mit id > 2 | SQL `members_roles` ändern | #6 | `members.feature › Rollendelegation` |
-| PAR-MEM-09 | Admin „Transform me to X“ (`transform=go`) | Admin, Zielmitglied | Sitzungsidentität wechselt, Redirect auf `?section=nodes`; Rückkehr beim Ziel = Ursprungs-ID | Sitzung: `original_id`/`nn`/`fn` | #6 | `members.feature › Impersonation und Rückkehr` |
-| PAR-MEM-10 | „User-ID ändern“ (JS-Prompt) → `GET ?section=member&action=update&id=N` | Admin, Superuser | Springt auf Profil der ID | – | #6 | `members.feature › User-ID ändern` |
-| PAR-MEM-11 | `GET ?section=member&action=delete&id=N` (GET-W) | Admin; Server verweigert bei Rollen 1–8 sowie bei eigenen/Tech-C-Nodes | Mitglied gelöscht | LDAP `delete_member`, danach SQL `deletemember` (löscht `members_roles`-Zeilen, dann `members`) | #6 | `members.feature › Löschen` |
-| PAR-MEM-12 | wie MEM-11 mit Rolle 1–8 oder Node-Bezug | Admin | Abgelehnt mit Meldung, nichts gelöscht | – | #6 | `members.feature › Löschen verweigert` |
-| PAR-MEM-13 | `POST ?section=member&action=search` (`search`, `ingroups`, `offgroups`, `limitresult`) | Admin, Superuser | 301 auf dieselbe URI (Suchparameter in der Sitzung); Treffer ab 3 Zeichen, numerischer ID oder Gruppenfilter | – | #6 | `members.feature › Suche mit Redirect` |
-| PAR-MEM-14 | `GET ?section=member&action=search` | Admin, Superuser | Ergebnisliste; Limit 30 (`MAX_LIMITED`) bzw. 150 ohne Limit (`MAX_NOLIMIT`); Spalten u. a. Status, Admin-/Löschmarken, `#Nodes/#TechC`, geändert/letzter Login/angelegt; Admin-Suche trifft zusätzliche Spalten (u. a. Straße), Superuser-Suche nicht | – | #6 | `members.feature › Suchergebnisse` |
-| PAR-MEM-15 | Löschsymbol in Suchliste | nur Admin, ohne Nodes/Tech-C, Status leer oder 5, id ≥ 2 (**bedingt**) | Symbol sichtbar nur unter diesen Bedingungen (reine UI-Bedingung; `id ≥ 2` wird nur hier geprüft, und bei Status 5 zeigt das UI das Symbol, obwohl der Server wegen Rolle 5 verweigert, siehe MEM-11/MEM-12) | – | #6 | `members.feature › Löschsymbol-Bedingungen` |
-| PAR-MEM-16 | Gruppenfilter (`ingroups`/`offgroups`) | Admin, Superuser | Kommagetrennte Rollen-IDs filtern ein bzw. aus | – | #6 | `members.feature › Gruppenfilter` |
-| PAR-MEM-17 | Clientvalidierung (`verifyForm`, `isValidEmail`) | Formulare | Nickname, Namen ≤ 25, Straße ≤ 100, Hausnummer, PLZ, Ort, Telefon/Mobil/Fax, E-Mail ≤ 50, Homepage `https?://`; Servervalidierung muss dieselben Regeln durchsetzen | – | #6 | `members.feature › Feldvalidierung` |
-| PAR-MEM-18 | Zugriff auf fremdes Profil ohne Recht | Mitglied | Verweigert, keine Änderung; Superuser-Sonderfall: Fehlschlag der Mitgliedsprüfung wird still ignoriert (siehe U-2) | – | #6 | `members.feature › Fremdzugriff verweigert` |
+| PAR-MEM-01 | `GET ?section=member&action=insert` | Admin, Superuser (**bedingt**) | Formular Neuanlage | – | #6 | `MemberCreateTest::testOnlyAdminAndSuperuserMayCreate`, `MailboxStatusPagesTest::testInsertFormShowsAnEmptyStatusForTheTypedAddress`<br>neg: `MemberCreateTest::testOnlyAdminAndSuperuserMayCreate` |
+| PAR-MEM-02 | `POST ?section=member&action=insert` (`do=true`) | Admin, Superuser | Mitglied angelegt, Erfolgsseite | Reihenfolge: LDAP-Add (uidNumber/gidNumber −1; leeres Passwort → 8 Zeichen generiert), SQL `insertmember(lower(nick), …)`, LDAP `uidNumber/gidNumber := members.id`, Mail „Frontend Zugangsdaten“ (Absender `MEMBER_SUBSCRIBE_MAIL_FROM`; abschaltbar mit `MEMBER_SUBSCRIBE_MAIL`) | #6 | `MemberCreateTest::testAdminCreatesMemberInLdapAndDatabaseAndMailsTheCredentials`, `MemberCreateTest::testExplicitPasswordIsUsedAndMailed`, `MemberCreateTest::testCreatedMemberCanSignInAndSeesOwnProfile`<br>neg: `MemberCreateTest::testCreateNeedsCsrfTokenAndRejectsUnknownFields`, `WriteProtectionTest::testEveryWriteNeedsAValidToken` |
+| PAR-MEM-03 | wie MEM-02, Zuordnung der LDAP-ID scheitert | Admin | Fehler „LDAP-ID konnte nicht zugeordnet werden“, **keine** Mail | LDAP/SQL-Satz bleibt zurück (Teilzustand, wird im Rewrite explizit gemeldet, A-7) | #6 | `MemberAccountsFailureTest::testCreateWithFailingIdAssignmentIsPartialAndSendsNoMail`<br>neg: `MemberAccountsFailureTest::testCreateWithFailingDirectoryChangesNothing` |
+| PAR-MEM-04 | `GET ?section=member&action=update` | Mitglied (eigene Daten) | Formular mit eigenen Daten; Passwortfeld nur für die eigene ID; Namen nur für Admin änderbar | – | #6 | `MemberProfileTest::testMemberSeesOwnProfileAsFormWithoutNamesAndRoles`<br>neg: `MemberProfileTest::testMemberCannotReachOrChangeForeignProfiles` |
+| PAR-MEM-05 | `POST ?section=member&action=update` | Mitglied (eigen) | Profil gespeichert | LDAP `update_member` (givenName, sn, mail, userPassword), SQL `updatemember(…)` nur nach LDAP-Erfolg | #6 | `MemberProfileTest::testMemberSavesOwnContactDataInDatabaseAndLdap`, `MemberProfileTest::testMemberChangesOwnPasswordWithConfirmation`<br>neg: `MemberProfileTest::testMemberCannotSmuggleNamesNicknameOrRoles`, `MemberProfileTest::testSaveNeedsValidCsrfToken`, `MemberProfileTest::testMismatchingPasswordConfirmationChangesNothing` |
+| PAR-MEM-06 | `GET/POST ?section=member&action=update&id=N` | Admin, beliebiges Mitglied | Vollformular inkl. Namen | wie MEM-05 | #6 | `MemberProfileTest::testAdminEditsForeignProfileIncludingNamesButNotPassword`<br>neg: `MemberProfileTest::testMemberCannotReachOrChangeForeignProfiles`, `MemberProfileTest::testUnknownMemberIsNotFoundForPrivilegedAndDeniedForOthers` |
+| PAR-MEM-07 | wie MEM-06 (`mini=true`) | Superuser, fremdes Mitglied (**bedingt**) | Eingeschränktes Formular: nur Telefon, Mobil, E-Mail änderbar | wie MEM-05, nur diese Felder; ein mitgesendetes Passwort wird im Altsystem ebenfalls nach LDAP (`userPassword`) geschrieben (Paritätstest legt fest, ob das nur für die eigene ID gilt) | #6 | `MemberProfileTest::testSuperuserGetsContactFormForForeignProfileAndOnlyThat`<br>neg: `MemberProfileTest::testSuperuserCannotBecomeAdminForSelfOrOthers` |
+| PAR-MEM-08 | Rollenfeld im Profil (`USER_ROLES`: `[Label, benötigte Rolle, Rollen-IDs]`) | Mitglied nur selbst; Admin beliebig (**bedingt**) | Checkbox bei einer Rolle, Auswahl bei mehreren; Nicht-Admins nur eigene Rolle; im Impersonationsmodus keine Rollen mit id > 2 | SQL `members_roles` ändern | #6 | `MemberProfileTest::testAdminDelegatesAdminAndSuperuserRoles`, `MemberProfileTest::testMemberRoleGroupsFollowRequiredRoleAndSelfOnly`, `MemberProfileTest::testImpersonatingAdminDoesNotGetRoleGroupsOfTheTarget`<br>neg: `MemberProfileTest::testMemberWithoutRequiredRoleGetsNoDelegatedGroups`, `MemberProfileTest::testSuperuserCannotBecomeAdminForSelfOrOthers` |
+| PAR-MEM-09 | Admin „Transform me to X“ (`transform=go`) | Admin, Zielmitglied | Sitzungsidentität wechselt, Redirect auf `?section=nodes`; Rückkehr beim Ziel = Ursprungs-ID | Sitzung: `original_id`/`nn`/`fn` | #6 | `ImpersonationTest::testAdminSwitchesToMemberAndSeesThatIdentityVisibly`, `ImpersonationTest::testReturnToOriginalIdentity`, `ImpersonationTest::testSwitchingBetweenTargetsKeepsTheOriginalIdentity`, `ImpersonationTest::testOnlyAdminsMayTransformAndNothingChangesOtherwise`<br>neg: `ImpersonationTest::testOnlyAdminsMayTransformAndNothingChangesOtherwise`, `ImpersonationTest::testTransformNeedsValidCsrfTokenAndExistingMember` |
+| PAR-MEM-10 | „User-ID ändern“ (JS-Prompt) → `GET ?section=member&action=update&id=N` | Admin, Superuser | Springt auf Profil der ID | – | #6 | `NavigationTest::testUserIdFormOpensTheProfileOfTheId`<br>neg: `MemberProfileTest::testMemberCannotReachOrChangeForeignProfiles` |
+| PAR-MEM-11 | `GET ?section=member&action=delete&id=N` (GET-W) | Admin; Server verweigert bei Rollen 1–8 sowie bei eigenen/Tech-C-Nodes | Mitglied gelöscht | LDAP `delete_member`, danach SQL `deletemember` (löscht `members_roles`-Zeilen, dann `members`) | #6 | `MemberDeleteTest::testAdminDeletesMemberWithoutStateFromLdapAndDatabase`, `WriteProtectionTest::testLegacyGetWriteOnlyShowsAConfirmation`<br>neg: `MemberDeleteTest::testOnlyAdminsMayDeleteAndTheTokenIsChecked`, `MemberDeleteTest::testOwnAccountAndImpersonatedAccountCannotBeDeleted` |
+| PAR-MEM-12 | wie MEM-11 mit Rolle 1–8 oder Node-Bezug | Admin | Abgelehnt mit Meldung, nichts gelöscht | – | #6 | `MemberDeleteTest::testDeleteIsRefusedWhileMembershipOrNodesRemain`, `MemberDeleteTest::testMemberWithNodesButNoRoleIsRefused`<br>neg: `MemberDeleteTest::testOnlyAdminsMayDeleteAndTheTokenIsChecked` |
+| PAR-MEM-13 | `POST ?section=member&action=search` (`search`, `ingroups`, `offgroups`, `limitresult`) | Admin, Superuser | 301 auf dieselbe URI (Suchparameter in der Sitzung); Treffer ab 3 Zeichen, numerischer ID oder Gruppenfilter | – | #6 | `MemberSearchTest::testSearchRedirectsToSameUriAndListsMatchesFromTheSession`, `MemberSearchTest::testTooShortSearchStringIsReportedAndNumbersAndGroupsAreAllowed`<br>neg: `MemberSearchTest::testSearchIsOnlyForAdminAndSuperuserAndNeedsCsrf` |
+| PAR-MEM-14 | `GET ?section=member&action=search` | Admin, Superuser | Ergebnisliste; Limit 30 (`MAX_LIMITED`) bzw. 150 ohne Limit (`MAX_NOLIMIT`); Spalten u. a. Status, Admin-/Löschmarken, `#Nodes/#TechC`, geändert/letzter Login/angelegt; Admin-Suche trifft zusätzliche Spalten (u. a. Straße), Superuser-Suche nicht | – | #6 | `MemberSearchTest::testListIsLimitedTo30UnlessLimitIsOff`, `MemberSearchTest::testListShowsMembershipStateNodeCountsAndTimestamps`, `MemberSearchTest::testAdminSearchAlsoMatchesStreetSuperuserDoesNot`<br>neg: `MemberSearchTest::testSearchIsOnlyForAdminAndSuperuserAndNeedsCsrf` |
+| PAR-MEM-15 | Löschsymbol in Suchliste | nur Admin, ohne Nodes/Tech-C, Status leer oder 5, id ≥ 2 (**bedingt**) | Symbol sichtbar nur unter diesen Bedingungen (reine UI-Bedingung; `id ≥ 2` wird nur hier geprüft, und bei Status 5 zeigt das UI das Symbol, obwohl der Server wegen Rolle 5 verweigert, siehe MEM-11/MEM-12) | – | #6 | `MemberSearchTest::testDeleteIconOnlyForAdminWithoutNodesAndMembershipState`<br>neg: `MemberSearchTest::testSearchIsOnlyForAdminAndSuperuserAndNeedsCsrf` |
+| PAR-MEM-16 | Gruppenfilter (`ingroups`/`offgroups`) | Admin, Superuser | Kommagetrennte Rollen-IDs filtern ein bzw. aus | – | #6 | `MemberSearchTest::testGroupFilters`<br>neg: `MemberSearchTest::testInvalidGroupListIsRejectedAndNeverReachesTheSessionOrSql` |
+| PAR-MEM-17 | Clientvalidierung (`verifyForm`, `isValidEmail`) | Formulare | Nickname, Namen ≤ 25, Straße ≤ 100, Hausnummer, PLZ, Ort, Telefon/Mobil/Fax, E-Mail ≤ 50, Homepage `https?://`; Servervalidierung muss dieselben Regeln durchsetzen | – | #6 | `MemberProfileTest::testInvalidValuesAreRejectedWithoutAnyChange`, `MemberCreateTest::testInvalidInputChangesNothing`, `MemberProfileTest::testAdminNamesAreValidated`<br>neg: `MemberProfileTest::testMemberCannotSmuggleNamesNicknameOrRoles` |
+| PAR-MEM-18 | Zugriff auf fremdes Profil ohne Recht | Mitglied | Verweigert, keine Änderung; Superuser-Sonderfall: Fehlschlag der Mitgliedsprüfung wird still ignoriert (siehe U-2) | – | #6 | `MemberProfileTest::testMemberCannotReachOrChangeForeignProfiles`, `WriteProtectionTest::testDirectUrlOfAForeignObjectIsDenied`<br>neg: `MemberProfileTest::testMemberCannotReachOrChangeForeignProfiles`, `WriteProtectionTest::testDirectUrlOfAForeignObjectIsDenied` |
 
 ### 3.4 Nodes (#7)
 
 | ID | Alt-URL / Methode | Rolle, Objektbezug | Erwartetes Ergebnis | Seiteneffekte | Issue | Test |
 |---|---|---|---|---|---|---|
-| PAR-NODE-01 | `GET ?section=nodes` (optional `id_members`) | Mitglied; `id_members` nur mit Recht | Meine Nodes: Name (Link auf Update), Tech-C mit Rückgabe-/Vorschlagslink, Position (Dezimalgrad aus DMS), Kartenkennzeichen, Link auf Geräte, Löschsymbol nur bei 0 Geräten/IPv6, Vorschlagen oder ausstehend (Ablehnen), Node-ID dezimal/hex | – | #7 | `nodes.feature › Node-Übersicht` |
-| PAR-NODE-02 | `GET ?section=nodes` | Tech-C eines fremden Nodes (**bedingt**) | Abschnitt „Nodes, bei denen ich Tech-C bin“ mit Rückgabe | – | #7 | `nodes.feature › Tech-C-Nodes` |
-| PAR-NODE-03 | `GET ?section=nodes` | Empfänger eines Tech-C-Vorschlags (**bedingt**) | Abschnitt mit Annehmen/Ablehnen | – | #7 | `nodes.feature › Eingehende Tech-C-Vorschläge` |
-| PAR-NODE-04 | `GET ?section=nodes` | Empfänger eines Owner-Vorschlags (**bedingt**) | Abschnitt mit Annehmen/Ablehnen | – | #7 | `nodes.feature › Eingehende Owner-Vorschläge` |
-| PAR-NODE-05 | `GET ?section=nodes&action=insert` | Mitglied | Formular: Name, GPS (Grad/Minuten/Sekunden), Karte; JS wandelt Dezimal ↔ DMS | – | #7 | `nodes.feature › Anlageformular` |
-| PAR-NODE-06 | `POST ?section=nodes&action=insert` (`do=true`) | Mitglied (wird Eigentümer und Tech-C) | Node angelegt; Name `[a-z0-9]([a-z0-9-]{0,23}[a-z0-9])?`, gültiger Domainname `<name>.wien.funkfeuer.at`, eindeutig ohne Groß/Klein | SQL `insertnode` (Eigentümer = Tech-C) | #7 | `nodes.feature › Node anlegen` |
-| PAR-NODE-07 | `GET/POST ?section=nodes&action=update&id=N` | Eigentümer oder Tech-C (kein Admin-Sonderrecht) | Formular bzw. Speichern von Name, Koordinaten, Karte | SQL `updatenode` | #7 | `nodes.feature › Node ändern` |
-| PAR-NODE-08 | `GET ?section=nodes&action=delete&id=N` (GET-W) | Eigentümer oder Tech-C; Node ohne Geräte/IPv6 | Node gelöscht samt Vorschlagszeile | SQL `deletenode` + Löschung der Vorschlagszeile (negierte ID) | #7 | `nodes.feature › Node löschen` |
-| PAR-NODE-09 | wie NODE-08 mit Geräten oder IPv6 | Eigentümer | Kein Löschsymbol; direkter Aufruf wird abgelehnt (FK `RESTRICT`) | – | #7 | `nodes.feature › Löschen mit Abhängigkeiten verweigert` |
-| PAR-NODE-10 | `GET/POST ?section=nodes&action=proposeOwner&id=N` (Feld `id_tech_c` = ID, E-Mail oder Nickname; Checkbox `stay_tech_c`, Standard an) | nur Eigentümer | Vorschlag angelegt; Erfolgstext mit `mailto:`-Link | Vorschlagszeile in `nodes` mit negierter ID. App versendet **keine** Mail | #7 | `nodes.feature › Eigentümerwechsel vorschlagen` |
-| PAR-NODE-11 | `proposeTechC` analog | Eigentümer | Tech-C-Vorschlag angelegt | wie NODE-10 | #7 | `nodes.feature › Tech-C vorschlagen` |
-| PAR-NODE-12 | `GET ?section=nodes&action=accept&id=N` (GET-W) | Empfänger des Vorschlags | Owner bzw. Tech-C übernommen; bei `stay_tech_c` bleibt bisheriger Eigentümer Tech-C | SQL Update `nodes`, Vorschlagszeile entfernt | #7 | `nodes.feature › Vorschlag annehmen` |
-| PAR-NODE-13 | `GET ?section=nodes&action=decline&id=N` (GET-W) | Empfänger (im Altsystem zusätzlich Eigentümer/Tech-C des Nodes) | Vorschlag verworfen | Vorschlagszeile entfernt | #7 | `nodes.feature › Vorschlag ablehnen` |
-| PAR-NODE-14 | `GET ?section=nodes&action=resign&id=N` (GET-W) | Tech-C | `id_tech_c := id_members` (Eigentümer) | SQL Update `nodes` | #7 | `nodes.feature › Tech-C-Rückgabe` |
-| PAR-NODE-15 | `resign&id=N&p=1` | Eigentümer, ausstehender Vorschlag | Vorschlag zurückgezogen | Vorschlagszeile entfernt | #7 | `nodes.feature › Vorschlag zurückziehen` |
-| PAR-NODE-16 | Bestätigungsdialoge (`askDelete`, `askResign`, `askDecline`) | alle Löschen-/Rückgabe-/Ablehnen-Aktionen | Rückfrage vor Ausführung; im Rewrite als Formular mit Bestätigung (A-1) | – | #7 | `nodes.feature › Bestätigungsdialog` |
+| PAR-NODE-01 | `GET ?section=nodes` (optional `id_members`) | Mitglied; `id_members` nur mit Recht | Meine Nodes: Name (Link auf Update), Tech-C mit Rückgabe-/Vorschlagslink, Position (Dezimalgrad aus DMS), Kartenkennzeichen, Link auf Geräte, Löschsymbol nur bei 0 Geräten/IPv6, Vorschlagen oder ausstehend (Ablehnen), Node-ID dezimal/hex | – | #7 | `NodeOverviewTest::testOwnerSeesOwnNodesWithLocationTechContactDevicesAndIds`, `NodeOverviewTest::testEmptyNodeCanBeDeletedAndOnlineStateFollowsLastSeen`<br>neg: `NodeOverviewTest::testOnlyTheOwnListIsShown`, `WriteProtectionTest::testDirectUrlOfAForeignObjectIsDenied` |
+| PAR-NODE-02 | `GET ?section=nodes` | Tech-C eines fremden Nodes (**bedingt**) | Abschnitt „Nodes, bei denen ich Tech-C bin“ mit Rückgabe | – | #7 | `NodeOverviewTest::testTechContactSeesForeignNodesWithOwnerAndResign`<br>neg: `NodeOverviewTest::testOnlyTheOwnListIsShown` |
+| PAR-NODE-03 | `GET ?section=nodes` | Empfänger eines Tech-C-Vorschlags (**bedingt**) | Abschnitt mit Annehmen/Ablehnen | – | #7 | `NodeOverviewTest::testInvitedTechContactSeesTheProposalWithAcceptAndDecline`<br>neg: `NodeHandoverTest::testOnlyTheAddressedMemberAcceptsOrDeclines` |
+| PAR-NODE-04 | `GET ?section=nodes` | Empfänger eines Owner-Vorschlags (**bedingt**) | Abschnitt mit Annehmen/Ablehnen | – | #7 | `NodeOverviewTest::testProposedOwnerSeesTheProposalWithAcceptAndDecline`<br>neg: `NodeHandoverTest::testOnlyTheAddressedMemberAcceptsOrDeclines` |
+| PAR-NODE-05 | `GET ?section=nodes&action=insert` | Mitglied | Formular: Name, GPS (Grad/Minuten/Sekunden), Karte; JS wandelt Dezimal ↔ DMS | – | #7 | `NodeCrudTest::testInsertFormOffersNameCoordinatesDecimalHelpersAndMap`<br>neg: `WriteProtectionTest::testEveryWriteNeedsAValidToken` |
+| PAR-NODE-06 | `POST ?section=nodes&action=insert` (`do=true`) | Mitglied (wird Eigentümer und Tech-C) | Node angelegt; Name `[a-z0-9]([a-z0-9-]{0,23}[a-z0-9])?`, gültiger Domainname `<name>.wien.funkfeuer.at`, eindeutig ohne Groß/Klein | SQL `insertnode` (Eigentümer = Tech-C) | #7 | `NodeCrudTest::testMemberCreatesNodeAsOwnerAndTechContact`, `NodeCrudTest::testNodeWithoutCoordinatesAndMapKeepsTheNameAsEntered`, `NodeCrudTest::testInvalidNodeIsRejectedWithTheFormAndNothingIsWritten`<br>neg: `NodeCrudTest::testWritesNeedPostAndAValidToken`, `WriteProtectionTest::testEveryWriteNeedsAValidToken` |
+| PAR-NODE-07 | `GET/POST ?section=nodes&action=update&id=N` | Eigentümer oder Tech-C (kein Admin-Sonderrecht) | Formular bzw. Speichern von Name, Koordinaten, Karte | SQL `updatenode` | #7 | `NodeCrudTest::testOwnerAndTechContactChangeNameLocationAndMap`, `NodeCrudTest::testChangeIsRejectedForInvalidOrTakenNames`<br>neg: `NodeCrudTest::testChangeIsRefusedForUninvolvedMembersRecipientsAndAdmins`, `WriteProtectionTest::testDirectUrlOfAForeignObjectIsDenied` |
+| PAR-NODE-08 | `GET ?section=nodes&action=delete&id=N` (GET-W) | Eigentümer oder Tech-C; Node ohne Geräte/IPv6 | Node gelöscht samt Vorschlagszeile | SQL `deletenode` + Löschung der Vorschlagszeile (negierte ID) | #7 | `NodeCrudTest::testDeleteAsksFirstAndThenRemovesTheNodeWithItsProposal`, `NodeCrudTest::testTechContactMayDeleteAnEmptyNode`, `WriteProtectionTest::testLegacyGetWriteOnlyShowsAConfirmation`<br>neg: `NodeCrudTest::testDeleteIsRefusedForUninvolvedMembersRecipientsAndAdmins`, `WriteProtectionTest::testDirectUrlOfAForeignObjectIsDenied` |
+| PAR-NODE-09 | wie NODE-08 mit Geräten oder IPv6 | Eigentümer | Kein Löschsymbol; direkter Aufruf wird abgelehnt (FK `RESTRICT`) | – | #7 | `NodeCrudTest::testDeleteIsRefusedWhileDevicesOrAddressesHangOnTheNode`, `NodeWriteTest::testNodeWithOnlyAnIpv6AddressIsNotDeletable`<br>neg: `NodeCrudTest::testDeleteIsRefusedForUninvolvedMembersRecipientsAndAdmins` |
+| PAR-NODE-10 | `GET/POST ?section=nodes&action=proposeOwner&id=N` (Feld `id_tech_c` = ID, E-Mail oder Nickname; Checkbox `stay_tech_c`, Standard an) | nur Eigentümer | Vorschlag angelegt; Erfolgstext mit `mailto:`-Link | Vorschlagszeile in `nodes` mit negierter ID. App versendet **keine** Mail | #7 | `NodeHandoverTest::testOwnerHandsNodeOverAndStaysTechContact`, `NodeHandoverTest::testProposalNeedsExactlyOneOtherMember`, `NodeHandoverTest::testNumericRecipientIsResolvedOnlyByTheSelectedType`, `NodeHandoverTest::testNewProposalReplacesTheOldOne`<br>neg: `NodeHandoverTest::testOnlyTheOwnerProposesOrWithdraws` |
+| PAR-NODE-11 | `proposeTechC` analog | Eigentümer | Tech-C-Vorschlag angelegt | wie NODE-10 | #7 | `NodeHandoverTest::testOwnerInvitesTechContactByIdWhoAccepts`<br>neg: `NodeHandoverTest::testOnlyTheOwnerProposesOrWithdraws` |
+| PAR-NODE-12 | `GET ?section=nodes&action=accept&id=N` (GET-W) | Empfänger des Vorschlags | Owner bzw. Tech-C übernommen; bei `stay_tech_c` bleibt bisheriger Eigentümer Tech-C | SQL Update `nodes`, Vorschlagszeile entfernt | #7 | `NodeHandoverTest::testAcceptedOwnerProposalReplacesTheCurrentTechContact`, `NodeHandoverTest::testOwnerHandsNodeOverAndStaysTechContact`, `WriteProtectionTest::testLegacyGetWriteOnlyShowsAConfirmation`<br>neg: `NodeHandoverTest::testOnlyTheAddressedMemberAcceptsOrDeclines`, `NodeHandoverTest::testOutdatedProposalIsNeitherAcceptedNorDeclined` |
+| PAR-NODE-13 | `GET ?section=nodes&action=decline&id=N` (GET-W) | Empfänger (im Altsystem zusätzlich Eigentümer/Tech-C des Nodes) | Vorschlag verworfen | Vorschlagszeile entfernt | #7 | `NodeHandoverTest::testRecipientDeclines`, `WriteProtectionTest::testLegacyGetWriteOnlyShowsAConfirmation`<br>neg: `NodeHandoverTest::testOnlyTheAddressedMemberAcceptsOrDeclines` |
+| PAR-NODE-14 | `GET ?section=nodes&action=resign&id=N` (GET-W) | Tech-C | `id_tech_c := id_members` (Eigentümer) | SQL Update `nodes` | #7 | `NodeCrudTest::testTechContactResignsAndTheOwnerBecomesTechContactAgain`, `NodeCrudTest::testOwnerRemovesTheTechContact`, `WriteProtectionTest::testLegacyGetWriteOnlyShowsAConfirmation`<br>neg: `NodeCrudTest::testResignNeedsASeparateTechContactAndARoleOnTheNode`, `WriteProtectionTest::testDirectUrlOfAForeignObjectIsDenied` |
+| PAR-NODE-15 | `resign&id=N&p=1` | Eigentümer, ausstehender Vorschlag | Vorschlag zurückgezogen | Vorschlagszeile entfernt | #7 | `NodeHandoverTest::testOwnerWithdrawsTheProposal`, `WriteProtectionTest::testLegacyGetWriteOnlyShowsAConfirmation`<br>neg: `NodeHandoverTest::testOnlyTheOwnerProposesOrWithdraws` |
+| PAR-NODE-16 | Bestätigungsdialoge (`askDelete`, `askResign`, `askDecline`) | alle Löschen-/Rückgabe-/Ablehnen-Aktionen | Rückfrage vor Ausführung; im Rewrite als Formular mit Bestätigung (A-1) | – | #7 | `NodeCrudTest::testDeleteAsksFirstAndThenRemovesTheNodeWithItsProposal`, `WriteProtectionTest::testLegacyGetWriteOnlyShowsAConfirmation`<br>neg: `NodeCrudTest::testWritesNeedPostAndAValidToken`, `WriteProtectionTest::testEveryWriteNeedsAValidToken` |
 
 ### 3.5 Geräte, IPv4, IPv6, v642 (#9)
 
 | ID | Alt-URL / Methode | Rolle, Objektbezug | Erwartetes Ergebnis | Seiteneffekte | Issue | Test |
 |---|---|---|---|---|---|---|
-| PAR-DEV-01 | `GET ?section=devices&id_nodes=N` | Eigentümer/Tech-C des Nodes | Tabelle der IPv4-Geräte inkl. v642 (blau), IPv6-Tabelle, Hilfetexte ein-/ausklappbar (im Rewrite `<details>` statt JS, A-20); Links `http://<ip>/` und `http://[<ip6>]/` | – | #9 | `devices.feature › Geräteübersicht` |
-| PAR-DEV-02 | `POST ?section=devices&action=insert` (`do=true`) | Eigentümer/Tech-C | Gerät mit nächster freier IPv4 (Pool `main`) angelegt; Name-Regeln wie NODE-06, je Node eindeutig ohne Groß/Klein; Felder Name, Antenne, Hardware, SSID, MAC, `smokeping` (DNS-Flags und `nodemaster` gibt es nur bei Update, v642 und IPv6) | SQL `insertdevice`, `getnextfreeip` | #9 | `devices.feature › Gerät anlegen` |
-| PAR-DEV-03 | `GET/POST ?section=devices&action=update&id=N` | Eigentümer/Tech-C | Gerät geändert | SQL `updatedevice` | #9 | `devices.feature › Gerät ändern` |
-| PAR-DEV-04 | `GET ?section=devices&action=delete&id=N` (GET-W) | Eigentümer/Tech-C | Gerät gelöscht, IPv4 wieder frei; am Gerät gebundene IPv6-Zeilen bleiben am Node erhalten | SQL: zuerst `UPDATE ip6` (`id_devices` NULL, `id_nodes` = Node des Geräts), dann `deletedevice` (`ips.id_devices` auf NULL per FK) | #9 | `devices.feature › Gerät löschen` |
-| PAR-DEV-05 | `POST ?section=devices&action=move` (`what=IPv4`, Ziel `id_nodes` aus eigenen Nodes) | Eigentümer/Tech-C von Quelle und Ziel (eine Transaktion, A-16) | Gerät wechselt den Node samt IPv4, `nodemaster=false`; an das Gerät gebundene IPv6 wandern mit und behalten die Bindung, ihr `nodemaster` wird `false`; passt eine gebundene IPv6 nach `checkIp6Range` (Modus 0) nicht zum Ziel-Node (z. B. Userblock der Quelle), 409 und nichts ändert sich (A-15; Altsystem: gelöst und am alten Node) | SQL Update `devices` und `ip6` | #9 | `devices.feature › Gerät verschieben` |
-| PAR-DEV-06 | `GET ?section=devices&action=move6&id=N` (Formular), `POST action=move` mit `what=IPv6` (Rewrite: `POST action=move6`, A-20) | wie DEV-05 | IPv6-Eintrag wechselt den Node und löst sich vom Gerät, `nodemaster=false`; nur Adressen aus `2a02:61:0:` (Userblock bleibt, 409); Adresse wird mit `checkIp6Range` (Modus 0) für den Ziel-Node geprüft | SQL Update `ip6` | #9 | `devices.feature › IPv6 verschieben` |
-| PAR-DEV-07 | Verweise auf Smokeping | Geräte mit `smokeping=true` | Links `/olsr2/smokeping/?target=<node>.<device>` und `smokeping/?target=…`; bei v642 Suffix `__v4` (extern, siehe EXT-03) | – | #9 | `devices.feature › Smokeping-Links` |
-| PAR-IP6-01 | `POST ?section=ip6&action=insert` | Eigentümer/Tech-C | IPv6-Eintrag an Node (`n-<id>`) oder Gerät (`d-<id>`); Adresse nach `checkIp6Range` Modus 0 (der einzige im Altsystem aufgerufene): EUI-64 `2a02:61:0:ff:`, v642 `2a02:61:0:ee:0:`/`2a02:61:0:ee:1:`, Userblock `2a02:61:<hex Node-ID>:`; bei `d-` übernimmt der Eintrag den Gerätenamen | SQL `insertip6` (Adresse normalisiert per `abbrev`) | #9 | `ip6.feature › IPv6 anlegen` |
-| PAR-IP6-02 | `POST ?section=ip6&action=update&id=N` | Eigentümer/Tech-C | Name, Flags, Antenne/Hardware/SSID/MAC, Zuordnung geändert; Adresse nur lesbar, eine geänderte Adresse ergibt 422 (U-1 entschieden in #9, A-13; im Altsystem war das Feld nicht gesperrt und der Server übernahm die Adresse) | SQL `updateip6` | #9 | `ip6.feature › IPv6 ändern` |
-| PAR-IP6-03 | `GET ?section=ip6&action=delete&id=N` (GET-W) | Eigentümer/Tech-C | Eintrag gelöscht | SQL `deleteip6` | #9 | `ip6.feature › IPv6 löschen` |
-| PAR-IP6-04 | Adresse außerhalb der erlaubten Bereiche | Eigentümer/Tech-C | Fehlermeldung, nichts gespeichert; eindeutige Adresse (Index `ip6_unique6`) | – | #9 | `ip6.feature › Adressbereichsprüfung` |
-| PAR-IP6-05 | EUI-64-Hilfe (`js/eui64.js`) | Formular | Hilfsfunktion berechnet die Adresse aus MAC | – | #9 | `ip6.feature › EUI-64-Hilfe` |
-| PAR-V642-01 | `GET ?section=v642&action=insert&id_nodes=N` | Eigentümer/Tech-C | Formular mit bis zu 5 zufälligen freien Pool-IPs | – | #9 | `v642.feature › Anlageformular` |
-| PAR-V642-02 | `POST ?section=v642&action=insert` | Eigentümer/Tech-C; Limit `MAX_642` = 1 je Node, Admin ohne Limit (**bedingt**: nur, wenn der Admin den Node auch verwaltet, #7) | Gerät mit ausgewählter Pool-IP plus zwei IPv6-Adressen (`2a02:61:0:ee:0:ffff:…` als `s-<name>`, `2a02:61:0:ee:1:ffff:…`) | SQL `insertv642` (Prüfung, dass IP frei ist, sonst Ausnahme) | #9 | `v642.feature › v642 anlegen` |
-| PAR-V642-03 | `POST ?section=v642&action=update&id=N` | Eigentümer/Tech-C | Name, Flags, `nodemaster` (im Rewrite vorbelegt, A-18) oder IP geändert; **IP-Wechsel erzeugt Gerät und IPv6 neu** (siehe A-5) | SQL `updatev642` | #9 | `v642.feature › v642 ändern` |
-| PAR-V642-04 | `GET ?section=v642&action=delete&id=N` (GET-W) | Eigentümer/Tech-C | Gerät und zugehörige IPv6 gelöscht | SQL `deletev642` | #9 | `v642.feature › v642 löschen` |
-| PAR-V642-05 | Limit überschritten | Nicht-Admin | Abgelehnt | – | #9 | `v642.feature › Limit` |
+| PAR-DEV-01 | `GET ?section=devices&id_nodes=N` | Eigentümer/Tech-C des Nodes | Tabelle der IPv4-Geräte inkl. v642 (blau), IPv6-Tabelle, Hilfetexte ein-/ausklappbar (im Rewrite `<details>` statt JS, A-20); Links `http://<ip>/` und `http://[<ip6>]/` | – | #9 | `DeviceOverviewTest::testOwnerSeesDevicesAndAddressesOfTheNode`, `DeviceOverviewTest::testIpv6AndV642SectionsShowTheSameOverview`<br>neg: `DeviceOverviewTest::testForeignMemberMayNotSeeTheNode`, `WriteProtectionTest::testDirectUrlOfAForeignObjectIsDenied` |
+| PAR-DEV-02 | `POST ?section=devices&action=insert` (`do=true`) | Eigentümer/Tech-C | Gerät mit nächster freier IPv4 (Pool `main`) angelegt; Name-Regeln wie NODE-06, je Node eindeutig ohne Groß/Klein; Felder Name, Antenne, Hardware, SSID, MAC, `smokeping` (DNS-Flags und `nodemaster` gibt es nur bei Update, v642 und IPv6) | SQL `insertdevice`, `getnextfreeip` | #9 | `DeviceCrudTest::testOwnerCreatesADeviceWithTheFirstFreePoolAddress`, `DeviceCrudTest::testTechContactCreatesDevicesWithoutMac`<br>neg: `DeviceCrudTest::testForeignMemberMayNotWrite`, `DeviceCrudTest::testFullPoolRejectsTheDevice` |
+| PAR-DEV-03 | `GET/POST ?section=devices&action=update&id=N` | Eigentümer/Tech-C | Gerät geändert | SQL `updatedevice` | #9 | `DeviceCrudTest::testOwnerUpdatesADevice`<br>neg: `DeviceCrudTest::testForeignMemberMayNotWrite`, `DeviceCrudTest::testWrongDeviceIsNotFound` |
+| PAR-DEV-04 | `GET ?section=devices&action=delete&id=N` (GET-W) | Eigentümer/Tech-C | Gerät gelöscht, IPv4 wieder frei; am Gerät gebundene IPv6-Zeilen bleiben am Node erhalten | SQL: zuerst `UPDATE ip6` (`id_devices` NULL, `id_nodes` = Node des Geräts), dann `deletedevice` (`ips.id_devices` auf NULL per FK) | #9 | `DeviceCrudTest::testDeleteAfterConfirmationKeepsTheIpv6AddressesOnTheNode`, `WriteProtectionTest::testLegacyGetWriteOnlyShowsAConfirmation`<br>neg: `DeviceCrudTest::testForeignMemberMayNotWrite`, `DeviceCrudTest::testWritesNeedAValidToken` |
+| PAR-DEV-05 | `POST ?section=devices&action=move` (`what=IPv4`, Ziel `id_nodes` aus eigenen Nodes) | Eigentümer/Tech-C von Quelle und Ziel (eine Transaktion, A-16) | Gerät wechselt den Node samt IPv4, `nodemaster=false`; an das Gerät gebundene IPv6 wandern mit und behalten die Bindung, ihr `nodemaster` wird `false`; passt eine gebundene IPv6 nach `checkIp6Range` (Modus 0) nicht zum Ziel-Node (z. B. Userblock der Quelle), 409 und nichts ändert sich (A-15; Altsystem: gelöst und am alten Node) | SQL Update `devices` und `ip6` | #9 | `DeviceMoveTest::testOwnerMovesADeviceWithItsAddresses`<br>neg: `DeviceMoveTest::testForeignSourceOrTargetChangesNothing` |
+| PAR-DEV-06 | `GET ?section=devices&action=move6&id=N` (Formular), `POST action=move` mit `what=IPv6` (Rewrite: `POST action=move6`, A-20) | wie DEV-05 | IPv6-Eintrag wechselt den Node und löst sich vom Gerät, `nodemaster=false`; nur Adressen aus `2a02:61:0:` (Userblock bleibt, 409); Adresse wird mit `checkIp6Range` (Modus 0) für den Ziel-Node geprüft | SQL Update `ip6` | #9 | `DeviceMoveTest::testOwnerMovesAnIpv6Address`<br>neg: `DeviceMoveTest::testForeignSourceOrTargetChangesNothing`, `DeviceMoveTest::testUserBlockAndV642PairDoNotMove` |
+| PAR-DEV-07 | Verweise auf Smokeping | Geräte mit `smokeping=true` | Links `/olsr2/smokeping/?target=<node>.<device>` und `smokeping/?target=…`; bei v642 Suffix `__v4` (extern, siehe EXT-03) | – | #9 | `DeviceOverviewTest::testOwnerSeesDevicesAndAddressesOfTheNode`<br>neg: `DeviceOverviewTest::testForeignMemberMayNotSeeTheNode` |
+| PAR-IP6-01 | `POST ?section=ip6&action=insert` | Eigentümer/Tech-C | IPv6-Eintrag an Node (`n-<id>`) oder Gerät (`d-<id>`); Adresse nach `checkIp6Range` Modus 0 (der einzige im Altsystem aufgerufene): EUI-64 `2a02:61:0:ff:`, v642 `2a02:61:0:ee:0:`/`2a02:61:0:ee:1:`, Userblock `2a02:61:<hex Node-ID>:`; bei `d-` übernimmt der Eintrag den Gerätenamen | SQL `insertip6` (Adresse normalisiert per `abbrev`) | #9 | `AddressTest::testOwnerCreatesANodeAddress`<br>neg: `AddressTest::testForeignMemberIsDenied`, `AddressTest::testCsrfIsRequired` |
+| PAR-IP6-02 | `POST ?section=ip6&action=update&id=N` | Eigentümer/Tech-C | Name, Flags, Antenne/Hardware/SSID/MAC, Zuordnung geändert; Adresse nur lesbar, eine geänderte Adresse ergibt 422 (U-1 entschieden in #9, A-13; im Altsystem war das Feld nicht gesperrt und der Server übernahm die Adresse) | SQL `updateip6` | #9 | `AddressTest::testOwnerChangesAnAddress`<br>neg: `AddressTest::testChangedAddressIsRejected`, `AddressTest::testForeignMemberIsDenied` |
+| PAR-IP6-03 | `GET ?section=ip6&action=delete&id=N` (GET-W) | Eigentümer/Tech-C | Eintrag gelöscht | SQL `deleteip6` | #9 | `AddressTest::testOwnerDeletesAnAddress`, `WriteProtectionTest::testLegacyGetWriteOnlyShowsAConfirmation`<br>neg: `AddressTest::testForeignMemberIsDenied` |
+| PAR-IP6-04 | Adresse außerhalb der erlaubten Bereiche | Eigentümer/Tech-C | Fehlermeldung, nichts gespeichert; eindeutige Adresse (Index `ip6_unique6`) | – | #9 | `AddressTest::testInvalidInsertChangesNothing`<br>neg: `AddressTest::testInvalidInsertChangesNothing`, `AddressTest::testForeignMemberIsDenied` |
+| PAR-IP6-05 | EUI-64-Hilfe (`js/eui64.js`) | Formular | Hilfsfunktion berechnet die Adresse aus MAC | – | #9 | `AddressTest::testInsertFormOffersTheEui64Helper`, `devices.test.cjs`<br>neg: `AddressTest::testForeignMemberIsDenied` |
+| PAR-V642-01 | `GET ?section=v642&action=insert&id_nodes=N` | Eigentümer/Tech-C | Formular mit bis zu 5 zufälligen freien Pool-IPs | – | #9 | `V642Test::testTechContactCreatesAV642Device`, `V642Test::testEmptyPool`<br>neg: `V642Test::testForeignMemberIsDenied` |
+| PAR-V642-02 | `POST ?section=v642&action=insert` | Eigentümer/Tech-C; Limit `MAX_642` = 1 je Node, Admin ohne Limit (**bedingt**: nur, wenn der Admin den Node auch verwaltet, #7) | Gerät mit ausgewählter Pool-IP plus zwei IPv6-Adressen (`2a02:61:0:ee:0:ffff:…` als `s-<name>`, `2a02:61:0:ee:1:ffff:…`) | SQL `insertv642` (Prüfung, dass IP frei ist, sonst Ausnahme) | #9 | `V642Test::testTechContactCreatesAV642Device`, `V642Test::testAdminMayGoOverTheLimit`<br>neg: `V642Test::testOnlyAFreePoolAddressIsTaken`, `V642Test::testForeignMemberIsDenied` |
+| PAR-V642-03 | `POST ?section=v642&action=update&id=N` | Eigentümer/Tech-C | Name, Flags, `nodemaster` (im Rewrite vorbelegt, A-18) oder IP geändert; **IP-Wechsel erzeugt Gerät und IPv6 neu** (siehe A-5) | SQL `updatev642` | #9 | `V642Test::testUpdateWithTheSameAddressKeepsTheDevice`, `V642Test::testUpdateWithAnotherAddressRecreatesTheDevice`<br>neg: `V642Test::testUpdateRejectsTakenAddressesAndMainDevices`, `V642Test::testForeignMemberIsDenied` |
+| PAR-V642-04 | `GET ?section=v642&action=delete&id=N` (GET-W) | Eigentümer/Tech-C | Gerät und zugehörige IPv6 gelöscht | SQL `deletev642` | #9 | `V642Test::testOwnerDeletesAV642Device`, `WriteProtectionTest::testLegacyGetWriteOnlyShowsAConfirmation`<br>neg: `V642Test::testForeignMemberIsDenied` |
+| PAR-V642-05 | Limit überschritten | Nicht-Admin | Abgelehnt | – | #9 | `V642Test::testLimitStopsASecondDevice`<br>neg: `V642Test::testLimitStopsASecondDevice`, `V642Test::testForeignMemberIsDenied` |
 
 Rechte für Mitglieder-, Node-, Geräte- und IPv6-Zeilen folgen der
 Altlogik `fetchMyStuff()`/`checkRights`: Mengen `members`, `owner`, `nodes`,
 `devices`, `ip6`; Vorschläge zählen über die negierte Node-ID zu den eigenen
 Nodes. Jede Zeile in 3.3–3.5 hat zusätzlich einen Negativtest (fremdes
-Objekt → verweigert), der unter `@PAR-<ID>-neg` zu führen ist.
+Objekt → verweigert). Since #10 the Test column names it after the marker `neg:`.
 
 ### 3.6 Mailbox-Status (#8)
 
 | ID | Alt-URL / Methode | Rolle, Objektbezug | Erwartetes Ergebnis | Seiteneffekte | Issue | Test |
 |---|---|---|---|---|---|---|
-| PAR-MAIL-01 | `POST verifymail.php?id=…` (`m` = E-Mail, `i` = Element-ID); GET mit `m`, `i`, `f=1` wird ebenfalls akzeptiert | Mitglied (angemeldet), sonst `{"error":"login required"}` | JSON `{mail, code, formatvalidation, verbose, id, ca}` | SQL `verify` (Cache, Schlüssel `md5(email)`, `SMTP_DAYS`=30), Sitzungscache; **kein** Mailversand (nur `RCPT`) | #8 | `mailbox.feature › Statusabfrage im Browser` |
-| PAR-MAIL-02 | Codeabbildung | – | 250 grün (`ca=250` Catch-All); 450/451/452/498 Greylisting = grün (498 = in Wartezeit 15 min); 503/530 orange; 421 Absender-Greylisting; 454/499/550/552/554 rot; 000 und 002 falsches Format; 994 kein MX; 995 inkorrekt; 996 keine Verbindung; 997/998 Verbindungsfehler; 999 unbekannt; 001 ausstehend (Browser fragt alle 2 s) | – | #8 | `mailbox.feature › Statuscodes` |
-| PAR-MAIL-03 | Cachelogik | – | Sitzung: Ergebnis 5 min, „ausstehend“ 92 s; DB-Cache 30 Tage; Greylist-Codes werden nicht in `verify` gespeichert | SQL `verify` | #8 | `mailbox.feature › Caches` |
-| PAR-MAIL-04 | SMTP-Ablauf | – | Port 25, danach 587; Catch-All-Probe mit `inval-email.test-verify@<domain>` | Netzwerk-Egress zu fremden MX (siehe Abschnitt 9) | #8 | `mailbox.feature › SMTP-Ablauf (Doppel)` |
-| PAR-MAIL-05 | UI-Platzierung | Mitglied | Startseite (HOME-03), Profilformular mit `keyup`/`focusout`-Validierung, Suchliste (Prüfung bei Hover und für alle sichtbaren IDs) | – | #8 | `mailbox.feature › UI-Einbindung` |
-| PAR-MAIL-06 | `php verifymail.php <email> <id> <debug> <forcesmtp>` (CLI) | Betrieb, kein Login | Ausgabe als JSON wie MAIL-01; getrackter Vertrag, siehe Abschnitt 5 | wie MAIL-01 | #8 | `mailbox_cli.feature › CLI-Ausgabe` |
+| PAR-MAIL-01 | `POST verifymail.php?id=…` (`m` = E-Mail, `i` = Element-ID); GET mit `m`, `i`, `f=1` wird ebenfalls akzeptiert | Mitglied (angemeldet), sonst `{"error":"login required"}` | JSON `{mail, code, formatvalidation, verbose, id, ca}` | SQL `verify` (Cache, Schlüssel `md5(email)`, `SMTP_DAYS`=30), Sitzungscache; **kein** Mailversand (nur `RCPT`) | #8 | `MailboxStatusTest::testAnonymousVisitorGetsStatus401WithoutProbe`, `MailboxStatusTest::testInvalidOrMissingCsrfTokenGetsStatus403WithoutProbe`, `MailboxStatusTest::testMissingEmptyOrNonTextAddressGetsStatus400`, `MailboxStatusTest::testOtherMethodsGetStatus405`, `MailboxStatusTest::testAnswerKeepsKeyOrderAndTypes`, `MailboxStatusTest::testLegacyPathIsGone` |
+| PAR-MAIL-02 | Codeabbildung | – | 250 grün (`ca=250` Catch-All); 450/451/452/498 Greylisting = grün (498 = in Wartezeit 15 min); 503/530 orange; 421 Absender-Greylisting; 454/499/550/552/554 rot; 000 und 002 falsches Format; 994 kein MX; 995 inkorrekt; 996 keine Verbindung; 997/998 Verbindungsfehler; 999 unbekannt; 001 ausstehend (Browser fragt alle 2 s) | – | #8 | `MailboxCheckerTest::testAcceptedAddressIsProbedStoredAndRemembered`, `MailboxCheckerTest::testCatchAllReplyCodeIsReportedAndStored`, `MailboxCheckerTest::testNoSuchMailboxTextBecomesCode499`, `MailboxCheckerTest::testGreylistWaitAnswers498WithTheRemainingSecondsAndDoesNotProbe`, `SmtpRecipientProbeTest::testCatchAllDomainIsReported`, `MailboxStatusTest::testUnknownMailHostIsCode994AndStored` |
+| PAR-MAIL-03 | Cachelogik | – | Sitzung: Ergebnis 5 min, „ausstehend“ 92 s; DB-Cache 30 Tage; Greylist-Codes werden nicht in `verify` gespeichert | SQL `verify` | #8 | `MailboxCheckerTest::testRememberedResultIsAnsweredWithTheCachedPrefix`, `MailboxCheckerTest::testDatabaseRowIsFreshForThirtyDays`, `MailboxStatusTest::testFreshDatabaseRowIsServedWithoutProbe`, `MailboxStatusTest::testSecondAskInTheSameSessionIsAnsweredFromTheSessionMemory` |
+| PAR-MAIL-04 | SMTP-Ablauf | – | Port 25, danach 587; Catch-All-Probe mit `inval-email.test-verify@<domain>` | Netzwerk-Egress zu fremden MX (siehe Abschnitt 9) | #8 | `SmtpRecipientProbeTest::testAcceptedRecipientFollowsTheLegacyDialogue`, `SmtpRecipientProbeTest::testPort587IsTriedWhenPort25RefusesTheConnection`, `MailboxCheckerTest::testProbeFailuresAreShownAndStoredLikeAnyOtherResult` |
+| PAR-MAIL-05 | UI-Platzierung | Mitglied | Startseite (HOME-03), Profilformular mit `keyup`/`focusout`-Validierung, Suchliste (Prüfung bei Hover und für alle sichtbaren IDs) | – | #8 | `MailboxStatusPagesTest::testHomePageShowsTheStatusOfTheOwnAddress`, `MailboxStatusPagesTest::testProfileFormShowsTheStatusNextToTheEmailInput`, `MailboxStatusPagesTest::testInsertFormShowsAnEmptyStatusForTheTypedAddress`, `MailboxStatusPagesTest::testSearchRowsEachCarryTheirOwnStatusAndTheScriptLoadsOnce`, `mailbox-status.test.cjs` |
+| PAR-MAIL-06 | `php verifymail.php <email> <id> <debug> <forcesmtp>` (CLI) | Betrieb, kein Login | Ausgabe als JSON wie MAIL-01; getrackter Vertrag, siehe Abschnitt 5 | wie MAIL-01 | #8 | `VerifyMailboxCommandTest::testPrintsExactlyOneJsonLineWithTheKeysOfTheBrowserAnswer`, `VerifyMailboxCommandTest::testFreshDatabaseAnswerIsUsedUntilForcesmtpIsOne`, `MailboxCommandTest::testFreshDatabaseAnswerIsPrintedWithoutAnyProbe`, `MailboxCommandTest::testForcesmtpSkipsTheFreshDatabaseAnswer` |
 
 ## 4. Login-Verträge
 
@@ -221,12 +221,12 @@ ist er **kein** Abnahmekriterium; die offene Frage blockiert aber den Cutover
 
 | ID | Ziel / Aufruf | Sichtbarkeit | Vertrag | Issue | Test |
 |---|---|---|---|---|---|
-| PAR-EXT-01 | Menü „VoIP“ → `https://voip.funkfeuer.at/extensions/` | Mitglied | Linkziel unverändert, kein internes Rendering | #5 | `nav.feature › Externer Link VoIP` |
-| PAR-EXT-02 | Menü „Phonebook“ → `https://voip.funkfeuer.at/phonebook/` | Mitglied | Linkziel unverändert | #5 | `nav.feature › Externer Link Phonebook` |
-| PAR-EXT-03 | Smokeping (`/olsr2/smokeping/?target=<node>.<device>`, `smokeping/?target=…`, `__v4` bei v642) | Geräte mit `smokeping` | Linkziele unverändert, Daten liefert ein anderes System | #9 | `devices.feature › Smokeping-Links` |
-| PAR-EXT-04 | Antragsformular (Link bei „unbestimmt“, HOME-01) | Mitglied ohne Rolle | Linkziel unverändert | #5 | `home.feature › Antragsformular-Link` |
-| PAR-EXT-05 | Kopfzeile/Logo mit Symbolen von `portal.funkfeuer.at` | alle | Externe Bildreferenzen bleiben erhalten oder werden bewusst ersetzt (nicht abnahmerelevant) | #5 | `nav.feature › Kopfzeile` |
-| PAR-EXT-06 | `php verifymail.php …` (MAIL-06) | Betrieb | Getracktes Mailbox-Prüf-CLI mit stabilem Aufruf- und JSON-Vertrag | #8 | `mailbox_cli.feature › CLI-Ausgabe` |
+| PAR-EXT-01 | Menü „VoIP“ → `https://voip.funkfeuer.at/extensions/` | Mitglied | Linkziel unverändert, kein internes Rendering | #5 | `NavigationTest::testVoipAndPhonebookAreUnchangedExternalLinks` |
+| PAR-EXT-02 | Menü „Phonebook“ → `https://voip.funkfeuer.at/phonebook/` | Mitglied | Linkziel unverändert | #5 | `NavigationTest::testVoipAndPhonebookAreUnchangedExternalLinks` |
+| PAR-EXT-03 | Smokeping (`/olsr2/smokeping/?target=<node>.<device>`, `smokeping/?target=…`, `__v4` bei v642) | Geräte mit `smokeping` | Linkziele unverändert, Daten liefert ein anderes System | #9 | `DeviceOverviewTest::testOwnerSeesDevicesAndAddressesOfTheNode` |
+| PAR-EXT-04 | Antragsformular (Link bei „unbestimmt“, HOME-01) | Mitglied ohne Rolle | Linkziel unverändert | #5 | `HomePageTest::testMemberWithoutRoleSeesTheApplicationForm` |
+| PAR-EXT-05 | Kopfzeile/Logo mit Symbolen von `portal.funkfeuer.at` | alle | Externe Bildreferenzen bleiben erhalten oder werden bewusst ersetzt (nicht abnahmerelevant) | #5 | `NavigationTest::testHeaderLoadsNoExternalImages` |
+| PAR-EXT-06 | `php verifymail.php …` (MAIL-06) | Betrieb | Getracktes Mailbox-Prüf-CLI mit stabilem Aufruf- und JSON-Vertrag | #8 | `VerifyMailboxCommandTest::testPrintsExactlyOneJsonLineWithTheKeysOfTheBrowserAnswer`, `MailboxCommandTest::testFreshDatabaseAnswerIsPrintedWithoutAnyProbe` |
 
 MeetMe ist im Menü auskommentiert und deshalb **kein** Link (siehe EXCL-01).
 
@@ -280,7 +280,7 @@ Altverhalten ohne Entscheidung (Abschnitt 7.1) wird bis zu einer Entscheidung
 
 Die Matrixzeilen AUTH-09..11, NAV-07 und MEM-01..18 sind mit PHPUnit-Tests gegen den echten Stack belegt
 (`tests/Http/{MemberCreateTest,MemberProfileTest,MemberSearchTest,MemberDeleteTest,ImpersonationTest,PasswordResetTest}`,
-Teilfehler in `MemberAccountsFailureTest`); die `Feature › Szenario`-Namen der Spalte „Test“ bleiben Platzhalter für #10.
+Teilfehler in `MemberAccountsFailureTest`). Since #10 the Test column names the concrete tests (section 7.6).
 Festlegungen, die über die Matrix hinausgehen:
 
 - **HTTP-Codes:** 200 Erfolg; 422 Validierung/Vorbedingung (Formular mit Werten und Fehlern); 409 Löschen nicht möglich
@@ -309,7 +309,7 @@ Festlegungen, die über die Matrix hinausgehen:
 
 Die Matrixzeilen NODE-01..16 und HOME-04 sind mit PHPUnit-Tests gegen den echten Stack belegt
 (`tests/Http/{NodeOverviewTest,NodeCrudTest,NodeHandoverTest}`, Sperren und Transaktionen in `NodeWriteTest`); die
-Matrix-ID steht als Kommentar am Test, die `Feature › Szenario`-Namen bleiben Platzhalter für #10. Geschrieben wird
+Matrix-ID steht als Kommentar am Test. Since #10 the Test column names the concrete tests (section 7.6). Geschrieben wird
 ausschließlich über `insertnode`, `updatenode`, `deletenode` und, wie im Altsystem, direkt in `nodes` (Vorschlag,
 Annahme, Rückgabe). Festlegungen, die über die Matrix hinausgehen:
 
@@ -364,8 +364,8 @@ Annahme, Rückgabe). Festlegungen, die über die Matrix hinausgehen:
 The matrix rows MAIL-01..06 and EXT-06 are covered by PHPUnit tests against the real stack
 (`tests/Http/{MailboxStatusTest,MailboxStatusPagesTest}`, `tests/Stack/{MailboxCommandTest,DbalVerifyCacheTest,SessionLockTest}`),
 by unit tests of the check and of the SMTP probe (`tests/Mailbox/*`) and by fake-DOM tests of the script
-(`tests/Js/mailbox-status.test.cjs`). The matrix ID is in the comment of each test; the `Feature › Szenario` names in the
-Test column stay placeholders for #10. The status contract is the legacy behaviour of the reference state `2cb614b`
+(`tests/Js/mailbox-status.test.cjs`). The matrix ID is in the comment of each test; since #10 the Test
+column names the concrete tests (section 7.6). The status contract is the legacy behaviour of the reference state `2cb614b`
 (`verifymail.php`, `classes/VerifyMailbox.php`, `js/main.js`) as fixed in MAIL-01..06. The points below name what goes
 beyond it or differs (A-8 to A-12). Commands and a demo are in [teststack.md](teststack.md).
 
@@ -480,7 +480,7 @@ The matrix rows DEV-01..07, IP6-01..05, V642-01..05 and EXT-03 are covered by PH
 (`tests/Http/{DeviceOverviewTest,DeviceCrudTest,DeviceMoveTest,AddressTest,V642Test}`, locks in `DeviceWriteTest`, the
 restore of `devices`, `ips` and `ip6` in `DeviceRestoreTest`), by unit tests of the input rules (`tests/Device/DeviceRulesTest`)
 and by fake-DOM tests of the IPv6 form script (`tests/Js/devices.test.cjs`). Each test logs in as owner, Tech-C or a
-foreign member; the matrix ID is in the comment of each test, and the `Feature › Szenario` names stay placeholders for #10.
+foreign member; the matrix ID is in the comment of each test, and since #10 the Test column names the concrete tests (section 7.6).
 Writes use only the legacy routines (`insertdevice`, `updatedevice`, `deletedevice`, `insertip6`, `updateip6`, `deleteip6`,
 `insertv642`, `updatev642`, `deletev642`) and, as in legacy, direct updates of `devices` and `ip6` for moves and for
 the IPv6 rebinding before a device delete. Schema, pools, views and their consumers are unchanged.
@@ -526,6 +526,92 @@ the IPv6 rebinding before a device delete. Schema, pools, views and their consum
   `nodemaster` and by the unchanged link targets in the HTML (EXT-03); the views and their consumers stay open point O-8.
   There is no real-browser run; the script is tested with a fake DOM. No legacy draft dated 22.11.2026 and no portal
   findings file exist in the legacy checkout; only `docs/bestandsaufnahme.md`.
+
+### 7.6 Acceptance in #10
+
+**Reference mechanism.** The Test column of sections 3.1–3.6 and 5 names concrete PHPUnit methods as
+`` `ShortClassName::testMethod` `` (short names are unique below `tests/`). In 3.3–3.5 the references after `neg:` are
+the negative tests (foreign object or missing right → denied). A script test (`` `name.test.cjs` ``) may be named in
+addition, never alone. The table below names the tests that pin the new behaviour of every deviation A-1..A-20.
+The guard `tests/Docs/ParityMatrixTest` (suite `docs`, no stack needed, part of `make rewrite-test`) parses this file and
+fails if a mandatory row, a negative part or a deviation has no reference, if a referenced class, method or script does
+not exist, or if the number of rows (88) or deviations (20) changes. That the referenced tests are green is proven by
+the full suite. The references were chosen over PHPUnit groups so that the matrix stays readable on its own.
+
+Cross-cutting stack tests added in #10:
+
+- `WriteProtectionTest`: every legacy GET-W URL (member delete, node delete/resign/accept/decline/withdraw, device, IPv6
+  and v642 delete, move forms, transform) answers 200 with the confirmation form and leaves database, LDAP and mail
+  unchanged (A-1); every write without or with a forged CSRF token is 403 without effect; a direct URL to a foreign
+  member profile, node, device, IPv6 or v642 object is 403 for GET and for a POST that carries a valid token of the
+  same action (token ids are per action, not per object, so the test takes the token from an object the actor may
+  change), and database, LDAP and mail stay unchanged. Limit: a plain member never gets the member delete, member
+  insert or transform form, so no valid token of these actions exists; for these three rows the POST carries the token
+  of the own profile form, and the 403 does not show whether the right check or the token check refused it.
+- `LegacyUrlTest`: the kept legacy read URLs open; VoIP, SIP, MeetMe, phonebook, unknown sections and actions,
+  `verifymail.php` and `sendactivatemail.php` are 404 (A-6, EXCL-01..03).
+- `BrowserLoginTest` pins the legacy headers byte-exact: `X-Login-OK: User=<nick>; Id=<id>` on success
+  (`testBrowserLoginRotatesSessionAndRecordsSuccessfulLogin`) and `X-Login-Failed` on every rejection
+  (`testInvalidCredentialsDoNotCreateIdentityOrRecordLogin`, `testMultipleLdapMatchesAreRejected`).
+- The mailbox status fragment (7.4, Display) is placed on the home page, the profile form (update and insert) and every
+  row of the member search; `MailboxStatusPagesTest` proves all four placements (MAIL-05).
+
+| Nr. | Test |
+|---|---|
+| A-1 | `WriteProtectionTest::testLegacyGetWriteOnlyShowsAConfirmation`, `WriteProtectionTest::testEveryWriteNeedsAValidToken`, `WriteProtectionTest::testLegacyGetOfPostOnlyEndpointsIsRejected`, `BrowserLoginTest::testOnlyPostWithCsrfLogsOut`, `NodeCrudTest::testWritesNeedPostAndAValidToken` |
+| A-2 | `NodeHandoverTest::testOnlyTheAddressedMemberAcceptsOrDeclines`, `NodeHandoverTest::testOnlyTheOwnerProposesOrWithdraws` |
+| A-3 | `ImpersonationTest::testAdminKeepsAdminPowersAndDoesNotInheritTargetRoles`, `NodeOverviewTest::testImpersonatingAdminSeesTheNodesOfThatMember`, `MemberProfileTest::testImpersonatingAdminDoesNotGetRoleGroupsOfTheTarget` |
+| A-4 | `MemberSearchTest::testInvalidGroupListIsRejectedAndNeverReachesTheSessionOrSql`, `MemberSearchTest::testSearchTermIsBoundAsParameter` |
+| A-5 | `V642Test::testAddressChangeStopsWithOtherIpv6Addresses` |
+| A-6 | `LegacyUrlTest::testKeptLegacyReadUrlOpens`, `LegacyUrlTest::testOtherLegacyUrlIsNotFound`, `MailboxStatusTest::testLegacyPathIsGone` |
+| A-7 | `MemberAccountsFailureTest::testCreateWithFailingIdAssignmentIsPartialAndSendsNoMail`, `MemberAccountsFailureTest::testCreateWithFailingInsertLeavesTheLdapAccountAndSaysSo`, `MemberAccountsFailureTest::testUpdateWithFailingStoreAfterDirectoryChangeIsPartial`, `MemberAccountsFailureTest::testDeleteWithFailingStoreAfterLdapRemovalIsPartial` |
+| A-8 | `MailboxStatusTest::testOtherMethodsGetStatus405`, `MailboxStatusTest::testInvalidOrMissingCsrfTokenGetsStatus403WithoutProbe`, `MailboxStatusTest::testNoParameterForcesANewProbe`, `MailboxStatusTest::testAnswerIsNotCacheable` |
+| A-9 | `MailboxStatusTest::testFormatFailureIsCode000AndNeverStored`, `MailboxStatusTest::testPlusSignInTheAddressSurvives`, `MailboxAddressTest::testRejectsEverythingThatIsNotAPlainMailbox`, `MailboxCheckerTest::testFormatFailureIsAnsweredFirstAndNeverStored` |
+| A-10 | `SmtpRecipientProbeTest::testConnectorOnlyReceivesIpLiterals`, `SmtpRecipientProbeTest::testConnectAttemptsAreCappedAtSix`, `SmtpRecipientProbeTest::testSlowDripRunsIntoTheTotalDeadline`, `PublicNetworkGuardTest::testFirstAndLastAddressOfEveryDeniedBlockAreRefused`, `PublicNetworkGuardTest::testIpv6OutsideGlobalUnicastIsRefused` |
+| A-11 | `MailboxStatusPagesTest::testHomePageEscapesAnAddressWithMarkup`, `mailbox-status.test.cjs` |
+| A-12 | `VerifyMailboxCommandTest::testTheDialogueGoesVerbatimToStderrWhenDebugIsOne`, `VerifyMailboxCommandTest::testMissingAddressIsAUsageError`, `VerifyMailboxCommandTest::testOnlyTheDigitOneTurnsDebugOn` |
+| A-13 | `AddressTest::testChangedAddressIsRejected` |
+| A-14 | `DeviceCrudTest::testWrongDeviceIsNotFound`, `DeviceMoveTest::testV642DeviceDoesNotMove`, `AddressTest::testV642PairIsNotAnIpv6Entry`, `V642Test::testUpdateRejectsTakenAddressesAndMainDevices` |
+| A-15 | `DeviceMoveTest::testOwnerMovesADeviceWithItsAddresses`, `DeviceMoveTest::testBoundAddressOutsideTheTargetRangeStopsTheMove` |
+| A-16 | `DeviceMoveTest::testForeignSourceOrTargetChangesNothing`, `DeviceOverviewTest::testNoMoveLinksWithOnlyOneManagedNode`, `DeviceCrudTest::testForeignMemberMayNotWrite`, `WriteProtectionTest::testDirectUrlOfAForeignObjectIsDenied` |
+| A-17 | `DeviceCrudTest::testInvalidInputIsRejected`, `DeviceRulesTest::testMacIsNormalisedAndEmptyBecomesNull`, `AddressTest::testInvalidInsertChangesNothing` |
+| A-18 | `V642Test::testUpdateWithTheSameAddressKeepsTheDevice` |
+| A-19 | `DeviceWriteTest::testWritesLockTheNodeFirst` |
+| A-20 | `DeviceMoveTest::testOwnerMovesAnIpv6Address`, `DeviceOverviewTest::testOwnerSeesDevicesAndAddressesOfTheNode`, `WriteProtectionTest::testEveryWriteNeedsAValidToken` |
+
+**Status.** Every mandatory row and every deviation is backed by the named tests above; all deviations A-1..A-20 are
+deliberate and are released as changed behaviour, not as parity. The following points are **open** and are **not**
+passed by this acceptance; the release text names each of them:
+
+Excluded from the rewrite (section 6, no test, the legacy URLs give 404):
+
+- PAR-EXCL-01: internal VoIP, SIP and MeetMe pages (`section=voip`, `voip_sip`, `meetme`) and their writes.
+- PAR-EXCL-02: internal phonebook (`section=phonebook`); the menu keeps the external link.
+- PAR-EXCL-03: reminder CLI `sendactivatemail.php` and `classes/mailtemp`; not shipped.
+
+Open operator points (section 9; a blocker must be answered before #11 goes to production):
+
+- O-1 (blocker): external callers that read `X-Login-OK` without a browser session (PAR-AUTH-12 not built).
+- O-2 (blocker): production LDAP product, TLS and ACLs of the service account.
+- O-3 (blocker): effective base path (`/frontend/` or `/wien/`) and reverse-proxy contract.
+- O-4: does `sendactivatemail.php`/`mailtemp` still run from cron (EXCL-03)?
+- O-5 (blocker): MTA/relay, sender address and egress on port 25/587 for reset mails and the mailbox probe.
+- O-6: VoIP, MeetMe and SIP objects in production and their users (EXCL-01/02).
+- O-7: who sets the LDAP ids outside the legacy PHP (the rewrite writes them).
+- O-8 (blocker): real database grants, consumers of the views `f_dns`, `r_dns`, `smokeping`, `smokeping6`, cron
+  `update_lastseen`.
+- O-9: does the superuser role exist in production, and who holds it?
+- O-10 (blocker): rollback state of database and LDAP writes after the cutover.
+- O-11: which further legacy read URLs and mail links must stay (A-6; the kept list is pinned by `LegacyUrlTest`).
+- O-12: should a handover proposal keep showing name and e-mail of any member?
+- O-13: scripts or cron jobs that call `php verifymail.php` (alias for `app:mailbox:verify`).
+- No rate limit on the password reset (7.2) and on the mailbox probe (7.4).
+- Test run against the original schema dump (`REWRITE_SCHEMA_FILE`, see `teststack.md`): not done for #10; the
+  #10 tests ran only on the fixture schema. Maintainer step in an environment that is authorised to hold the dump.
+- Release evidence of #10: at acceptance time no `v*` tag was pushed, so the link to a green release run, the
+  download assets and the released commit id were not recorded. Maintainer step: push the first tag and record them
+  in `release.md` (Evidence).
+
 
 ## 8. Vorhandene Evidenz im Altbestand
 
@@ -573,9 +659,10 @@ werden. Wo „Blocker“ steht, darf #11 nicht ohne Antwort in Produktion gehen.
 | O-12 | Soll ein Übergabevorschlag weiterhin Name und E-Mail eines beliebigen Mitglieds anzeigen (`mailto:`-Link, NODE-10/11)? | Erfolgstext der Vorschlagsseite | Nein |
 | O-13 | Welche Skripte oder Cronjobs rufen `php verifymail.php …` auf? | Ob ein Alias `verifymail` für `app:mailbox:verify` nachgerüstet wird (MAIL-06, EXT-06, A-12) | Nein |
 
-## 10. Abnahmeregel für #10 (Vorschlag)
+## 10. Abnahmeregel für #10
 
-Vorschlag zur Abstimmung in #10; nicht Teil der Vorgaben aus Issue #2.
+Applied in #10; evidence and open points are in section 7.6. `tests/Docs/ParityMatrixTest` checks rules 1 and 2
+(references are present and exist); the full suite proves that they are green.
 
 1. Jede Pflicht-/bedingt-Zeile aus 3.1–3.6 und 5 hat einen grünen benannten
    Test; Negativtests für 3.3–3.5 sind enthalten.

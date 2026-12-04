@@ -11,10 +11,13 @@ oder Produktion. Alle Werte und Daten sind synthetisch.
 | `make rewrite-up` | Baut das PHP-8.4-Image, installiert `composer.lock` nach `app/vendor/` (eigener Container mit Netz), startet nginx/PHP-FPM, PostgreSQL 13, OpenLDAP und Mailpit und wartet auf „healthy“. |
 | `make rewrite-test` | Startet bei Bedarf den Stack und führt die komplette PHPUnit-Suite aus (`mailbox` + `stack` + `http`). |
 | `make rewrite-probe` | Nur die Suite `stack`: Seeds, DB, LDAP, Mailpit, kein Egress. Das ist die Probe für den späteren CI-Stack. |
-| `make rewrite-lint` | `composer validate --strict`, PHP-/Twig-/YAML-Lint, PHPStan (Level 6, `app/phpstan.neon.dist`) und actionlint (Image per Digest gepinnt). |
+| `make rewrite-lint` | `composer validate --strict`, PHP-/Twig-/YAML-Lint, PHPStan (Level 6, `app/phpstan.neon.dist`), actionlint (Image per Digest gepinnt) und `make rewrite-release-selftest`. |
 | `make rewrite-audit` | `composer audit --locked` gegen das Lockfile (braucht Internet, läuft im Container `composer`). |
 | `make rewrite-qa` | Alles der CI: `rewrite-lint`, `rewrite-audit`, `rewrite-test`. |
 | `make rewrite-down` | Stoppt den Stack und löscht seine Volumes. Der nächste Start ist frisch. |
+| `make rewrite-release VERSION=x.y.z` | Baut `dist/redeemer-VERSION.tar.gz` + `.sha256` aus genau einem Commit (`COMMIT`, Standard `HEAD`) mit Produktions-`vendor/` und prüft es. Siehe [release.md](release.md). |
+| `make rewrite-release-verify VERSION=x.y.z` | Prüft Checksumme, Dateiliste, verbotene Inhalte und `REVISION` eines vorhandenen Archivs; `make rewrite-release-selftest` prüft den Prüfer selbst. |
+| `make rewrite-release-smoke VERSION=x.y.z` | Entpackt das geprüfte Archiv und bootet es read-only im eigenen Stack (`redeemer-release-smoke`, Ports 18482/18483) unter `/wien/`: Login, geschützte Seite, gesperrte interne Pfade; danach Abbau. |
 
 Erreichbar auf dem Host (nur `127.0.0.1`): App `http://127.0.0.1:18480/wien/` (`REWRITE_HTTP_PORT`),
 Mailpit-Oberfläche `http://127.0.0.1:18481/` (`REWRITE_MAIL_UI_PORT`). DB und LDAP sind nicht veröffentlicht.
@@ -243,6 +246,9 @@ REWRITE_SCHEMA_FILE=/pfad/zum/redeemer-schema.sql make rewrite-down rewrite-test
 
 Keine Migrationen, kein Zugriff auf Produktion. Der Seed und alle Tests laufen mit beiden Varianten (die Seed-Summen
 sind identisch).
+
+Note (#10): this has not been re-verified for the tests added in #10; the run against the original schema dump is an
+open maintainer step (see `paritaet.md`, section 7.6, and `release.md`, Evidence).
 
 | Unterschied | Fixture (portal-Dump) | Legacy-Dump |
 |---|---|---|
