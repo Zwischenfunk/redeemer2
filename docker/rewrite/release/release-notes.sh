@@ -7,6 +7,8 @@
 # Usage: release-notes.sh VERSION COMMIT SHA256 RUN_URL [PARITAET_MD]   (default: app/docs/paritaet.md)
 # Exit code 1 for a malformed argument or when the matrix gives no rows.
 set -euo pipefail
+# shellcheck source=docker/rewrite/release/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 fail() {
     echo "release-notes: FAIL: $*" >&2
@@ -16,7 +18,7 @@ fail() {
 [ $# -ge 4 ] && [ $# -le 5 ] || fail "usage: release-notes.sh VERSION COMMIT SHA256 RUN_URL [PARITAET_MD]"
 version=$1 commit=$2 sha256=$3 run_url=$4
 matrix=${5:-app/docs/paritaet.md}
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail "VERSION '$version' is not x.y.z[-suffix]"
+[[ $version =~ ^$RELEASE_VERSION_RE$ ]] || fail "VERSION '$version' is not x.y.z[-suffix]"
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "COMMIT '$commit' is not a full 40-hex SHA"
 [[ $sha256 =~ ^[0-9a-f]{64}$ ]] || fail "SHA256 '$sha256' is not 64 hex digits"
 [[ $run_url =~ ^https://[^[:space:]]+$ ]] || fail "RUN_URL '$run_url' is not an https URL"

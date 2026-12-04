@@ -9,6 +9,8 @@
 # When EXPECTED_COMMIT_SHA is given, it must be a full 40-hex SHA: an empty value (e.g. from a failed
 # `git rev-parse` in the caller) fails instead of skipping the commit check.
 set -euo pipefail
+# shellcheck source=docker/rewrite/release/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 fail() {
     echo "verify: FAIL: $*" >&2
@@ -24,7 +26,7 @@ fi
 name=$(basename "$archive")
 dir=$(dirname "$archive")
 
-[[ $name =~ ^redeemer-([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)\.tar\.gz$ ]] || fail "unexpected archive name: $name"
+[[ $name =~ ^redeemer-($RELEASE_VERSION_RE)\.tar\.gz$ ]] || fail "unexpected archive name: $name"
 version=${BASH_REMATCH[1]}
 top="redeemer-$version"
 [ -f "$archive" ] || fail "archive not found: $archive"

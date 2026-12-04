@@ -58,7 +58,7 @@ bytes that the verification and the smoke test checked; do not rebuild.
 | `make rewrite-release-selftest` | Proves with synthetic archives that the verification rejects each kind of forbidden content. No Docker. | exit 0 = verifier OK |
 
 Any failed check makes the target fail (make exits 2; the scripts in `docker/rewrite/release/` exit 1).
-`VERSION` is required (`x.y.z` or `x.y.z-suffix`, without `v`).
+`VERSION` is required (`x.y.z` or `x.y.z-suffix`, without `v`; one pattern for all release scripts in `docker/rewrite/release/lib.sh`).
 The build uses the compose command `REWRITE` (like the other `rewrite-*` targets) for the `composer` container.
 Behind a TLS-inspecting proxy, set `CA_CERT_FILE` to the proxy CA (PEM); the build mounts it for the downloads.
 If GitHub answers the dist downloads with HTTP 403 (anonymous rate limit), set `COMPOSER_AUTH`, e.g.
