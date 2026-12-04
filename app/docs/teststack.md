@@ -11,13 +11,14 @@ oder Produktion. Alle Werte und Daten sind synthetisch.
 | `make rewrite-up` | Baut das PHP-8.4-Image, installiert `composer.lock` nach `app/vendor/` (eigener Container mit Netz), startet nginx/PHP-FPM, PostgreSQL 13, OpenLDAP und Mailpit und wartet auf „healthy“. |
 | `make rewrite-test` | Startet bei Bedarf den Stack und führt die komplette PHPUnit-Suite aus (`mailbox` + `stack` + `http`). |
 | `make rewrite-probe` | Nur die Suite `stack`: Seeds, DB, LDAP, Mailpit, kein Egress. Das ist die Probe für den späteren CI-Stack. |
-| `make rewrite-lint` | `composer validate --strict`, PHP-/Twig-/YAML-Lint, PHPStan (Level 6, `app/phpstan.neon.dist`), actionlint (Image per Digest gepinnt), shellcheck (`make rewrite-shellcheck`), `make rewrite-release-selftest` und `make rewrite-deploy-selftest`. |
+| `make rewrite-lint` | `composer validate --strict`, PHP/Twig/YAML lint, PHPStan (level 6, `app/phpstan.neon.dist`), actionlint (image pinned by digest), shellcheck (`make rewrite-shellcheck`), `make rewrite-release-selftest` and `make rewrite-deploy-selftest`. |
 | `make rewrite-audit` | `composer audit --locked` gegen das Lockfile (braucht Internet, läuft im Container `composer`). |
 | `make rewrite-qa` | Alles der CI: `rewrite-lint`, `rewrite-audit`, `rewrite-test`. |
 | `make rewrite-down` | Stoppt den Stack und löscht seine Volumes. Der nächste Start ist frisch. |
-| `make rewrite-release VERSION=x.y.z` | Baut `dist/redeemer-VERSION.tar.gz` + `.sha256` aus genau einem Commit (`COMMIT`, Standard `HEAD`) mit Produktions-`vendor/` und prüft es. Siehe [release.md](release.md). |
-| `make rewrite-release-verify VERSION=x.y.z` | Prüft Checksumme, Dateiliste, verbotene Inhalte und `REVISION` eines vorhandenen Archivs; `make rewrite-release-selftest` prüft den Prüfer selbst. |
-| `make rewrite-release-smoke VERSION=x.y.z` | Entpackt das geprüfte Archiv und bootet es read-only im eigenen Stack (`redeemer-release-smoke`, Ports 18482/18483) unter `/wien/`: Login, geschützte Seite, gesperrte interne Pfade; danach Abbau. |
+| `make rewrite-release VERSION=x.y.z` | Builds `dist/redeemer-VERSION.tar.gz` + `.sha256` from exactly one commit (`COMMIT`, default `HEAD`) with the production `vendor/` and verifies it. See [release.md](release.md). |
+| `make rewrite-release-verify VERSION=x.y.z` | Checks the checksum, file list, forbidden content and `REVISION` of an existing archive; `make rewrite-release-selftest` checks the checker itself. |
+| `make rewrite-release-smoke VERSION=x.y.z` | Unpacks the verified archive and boots it read-only in its own stack (`redeemer-release-smoke`, ports 18482/18483) under `/wien/`: login, protected page, blocked internal paths; then teardown. |
+| `make rewrite-js-test` | Runs the browser script tests `app/tests/Js/*.test.cjs` (fake DOM, no stack) with `node --test` in a Node container (image pinned by digest). Part of `make rewrite-test`, so CI runs it. |
 | `make rewrite-deploy-selftest` | Checks the operator installer `redeemer-deploy` on a simulated server layout (synthetic archives, stub PHP, no Docker): refusals leave the active release unchanged, switch, re-install, rollback, `console`. Part of `make rewrite-lint`. See [deployment.md](deployment.md). |
 | `make rewrite-deploy-demo` | Builds two release archives (if missing) and installs them with `redeemer-deploy` on a simulated target server (own project `redeemer-deploy-demo`, ports 18484/18485): install, corrupt archive, missing rights, switch while serving, rollback; HTTP checks after each step; then teardown. See [deployment.md](deployment.md), section 5. |
 
@@ -104,7 +105,7 @@ Legacy-Cookie `CSRFtoken`. Nur nach LDAP- und SQL-Abgleich wird `member_login` a
   a single `insertnode` call and does not lock a pre-existing node.
 * Ein Node ist nur ohne Geräte und ohne IPv6-Zeilen löschbar (`Nodes::deletable`, dahinter die Fremdschlüssel).
 
-Run the GPS form conversion check from the repository root with `node --test app/tests/Js/nodes.test.cjs`.
+`make rewrite-js-test` runs the GPS form conversion check (`app/tests/Js/nodes.test.cjs`) with the other script tests.
 It uses the Node.js standard library and does not need the database or additional packages.
 
 ## Devices, IPv4, IPv6 and v642 (#9)
@@ -119,7 +120,7 @@ the transaction of a move and checks that the move stops with Rejected and chang
 * Tests: `tests/Http/{DeviceOverviewTest,DeviceCrudTest,DeviceMoveTest,DeviceMoveRaceTest,AddressTest,V642Test,DeviceWriteTest,DeviceRestoreTest}`
   against the stack; the input rules without the stack in suite `device` (`tests/Device/DeviceRulesTest`):
   `docker compose -p redeemer-rewrite -f compose.rewrite.yaml --profile tools run --rm --no-deps tools vendor/bin/phpunit --testsuite device`.
-* The IPv6 form script (EUI-64 and user block proposals, device name for `d-` bindings): `node --test app/tests/Js/devices.test.cjs`.
+* The IPv6 form script (EUI-64 and user block proposals, device name for `d-` bindings): `app/tests/Js/devices.test.cjs`, run by `make rewrite-js-test`.
 * The fixture has no views `f_dns`, `r_dns`, `smokeping`, `smokeping6`. The tests prove DNS and Smokeping only by the
   columns `dns_forward`, `dns_reverse`, `smokeping`, `nodemaster` and by the links in the HTML.
 
@@ -157,8 +158,8 @@ Vertrag, Codes und Abweichungen vom Original: `paritaet.md` Abschnitt 7.4.
 * Stack-Tests nutzen den gebooteten Kernel weiter. Ein zweites `bootKernel()` in einem Helfer öffnet eine neue Verbindung, die die
   Zeilen der laufenden Test-Transaktion nicht sieht und an deren Sperren blockiert; `MailboxCommandTest` nimmt `getContainer()` und
   `new Application(self::$kernel)`.
-* Das Browser-Skript prüft `node --test app/tests/Js/*.test.cjs` mit Fake-DOM und
-  gefälschtem `fetch`. Es läuft damit in keinem echten Browser.
+* `make rewrite-js-test` checks the browser script (`app/tests/Js/mailbox-status.test.cjs`) with a fake DOM and a fake
+  `fetch`. It does not run in a real browser.
 
 **`verify` wiederherstellen.** Die Prüfung schreibt `verify` über den Webserver, also außerhalb jeder Test-Transaktion.
 `HttpStackTestCase` sichert die Tabelle in `setUp` und stellt sie in `tearDown` wieder her (`VerifyRestoreTest`), sonst bricht
@@ -180,13 +181,13 @@ Seed-Zeile von `testuser@example.test` wird überschrieben): nach solchen Versuc
 Every browser answer carries the header `Mailbox-Status-Contract: 2` (status contract version, `paritaet.md` section 7.4);
 `app:mailbox:verify --help` names the same version.
 
-## Mutierende Tests (#6, #7, #8, #9)
+## Mutating tests (#6, #7, #8, #9)
 
-Tests, die Mitglieder, Nodes, Geräte, Adressen oder den Mailbox-Cache ändern, erweitern `tests/Http/HttpStackTestCase`
-(Node-Tests über `NodeTestCase`, Geräte-Tests über `DeviceTestCase`): Es sichert `members`, `members_roles`, `nodes`,
-`devices`, `ips`, `ip6`, `verify`, die `*_id_seq`-Sequenzen dieser Tabellen und alle LDAP-`posixAccount`-Einträge und
-stellt sie in `tearDown` mit abgeschalteten Triggern wieder her (abhängige Tabellen zuerst, `DeviceRestoreTest`); Mailpit
-wird vorher geleert. Kein Seed-Mitglied
+Tests that change members, nodes, devices, addresses or the mailbox cache extend `tests/Http/HttpStackTestCase`
+(node tests through `NodeTestCase`, device tests through `DeviceTestCase`). It saves `members`, `members_roles`, `nodes`,
+`devices`, `ips`, `ip6`, `verify`, the `*_id_seq` sequences of these tables and all LDAP `posixAccount` entries, and
+restores them in `tearDown` with the triggers disabled (dependent tables first, `DeviceRestoreTest`). Mailpit
+is emptied first. Kein Seed-Mitglied
 ist löschbar (Mitglied 6 ist Tech-C des Vorschlags −1); Löschtests legen
 daher ein neues Mitglied an. `tests/Http/Browser` ist ein Cookie-Client, Formulare tragen `data-form="…"` und `_csrf_token`.
 

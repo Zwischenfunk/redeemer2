@@ -12,6 +12,12 @@ final readonly class MemberQueries
     {
     }
 
+    /**
+     * Reads the profile of member `$id` from the database, or null when the member does not exist.
+     * Each call reads the current row again (e.g. after a save), so PHPStan must not reuse an earlier result.
+     *
+     * @phpstan-impure
+     */
     public function profile(int $id): ?Profile
     {
         $row = $this->db->fetchAssociative(

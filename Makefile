@@ -1,6 +1,6 @@
 .PHONY: rewrite-up rewrite-test rewrite-probe rewrite-down rewrite-lint rewrite-audit rewrite-qa \
 	rewrite-release-version-required rewrite-release rewrite-release-verify rewrite-release-selftest rewrite-release-smoke \
-	rewrite-deploy-selftest rewrite-shellcheck rewrite-deploy-demo
+	rewrite-deploy-selftest rewrite-shellcheck rewrite-deploy-demo rewrite-js-test
 
 # Isolated rewrite stack, see app/docs/teststack.md
 REWRITE = docker compose -p redeemer-rewrite -f compose.rewrite.yaml
@@ -18,9 +18,17 @@ rewrite-up:
 	@echo "App:     http://127.0.0.1:$${REWRITE_HTTP_PORT:-18480}/wien/"
 	@echo "Mailpit: http://127.0.0.1:$${REWRITE_MAIL_UI_PORT:-18481}/"
 
-# Full PHPUnit suite (stack probe + HTTP checks) against the running stack
+# Full PHPUnit suite (stack probe + HTTP checks) against the running stack, then the browser script tests
 rewrite-test: rewrite-up
 	$(REWRITE) run --rm tools vendor/bin/phpunit
+	$(MAKE) --no-print-directory rewrite-js-test
+
+# Browser script tests (app/tests/Js, fake DOM, no stack) in a Node container (image pinned by digest).
+# The shell in the container expands the glob, because "node --test <directory>" does not find the files.
+rewrite-js-test:
+	docker run --rm -u "$(REWRITE_UID):$(REWRITE_GID)" -v "$(CURDIR)/app:/app:ro" -w /app \
+		node@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a \
+		sh -c 'node --test tests/Js/*.test.cjs'
 
 # Only the stack probe (fixtures, DB, LDAP, Mailpit, no egress); used by the later CI job
 rewrite-probe: rewrite-up
@@ -52,7 +60,7 @@ rewrite-shellcheck:
 rewrite-audit:
 	$(REWRITE) run --rm composer composer audit --locked --no-interaction
 
-# Everything the CI runs: static checks, dependency audit, full PHPUnit suite
+# Everything the CI runs: static checks, dependency audit, full PHPUnit suite, browser script tests
 rewrite-qa: rewrite-lint rewrite-audit rewrite-test
 
 # Release archive, see app/docs/release.md. VERSION is required (x.y.z), COMMIT defaults to HEAD.

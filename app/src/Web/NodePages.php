@@ -20,11 +20,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Security\Csrf\CsrfToken;
-use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
-use Twig\Environment;
 
 /**
  * `?section=nodes` for logged-in members: overview, create, change, delete and handover of nodes.
@@ -34,8 +30,7 @@ use Twig\Environment;
 final readonly class NodePages
 {
     public function __construct(
-        private Environment $twig,
-        private CsrfTokenManagerInterface $csrf,
+        private HtmlPages $pages,
         private LoggerInterface $logger,
         private NodeAccess $access,
         private NodeQueries $queries,
@@ -76,7 +71,7 @@ final readonly class NodePages
 
     private function overview(Request $request, Actor $actor): Response
     {
-        $this->assertMethod($request, ['GET', 'HEAD']);
+        $this->pages->assertMethod($request, ['GET', 'HEAD']);
         // The legacy list takes id_members, but only for one's own id.
         if (!in_array($request->query->all()['id_members'] ?? null, [null, (string) $actor->effectiveId], true)) {
             throw new Denied();
@@ -93,7 +88,7 @@ final readonly class NodePages
             $memberIds[] = $node->ownerId;
         }
 
-        return $this->page('node/list.html.twig', [
+        return $this->pages->render('node/list.html.twig', [
             'owned' => $owned, 'techC' => $techC, 'incoming' => $incoming, 'contacts' => $this->queries->contacts($memberIds),
         ]);
     }
@@ -101,12 +96,12 @@ final readonly class NodePages
     private function insert(Request $request, Actor $actor): Response
     {
         if (!$request->isMethod('POST')) {
-            $this->assertMethod($request, ['GET', 'HEAD']);
+            $this->pages->assertMethod($request, ['GET', 'HEAD']);
 
             return $this->form(null, ['name' => '', 'map' => true] + array_fill_keys(Node::COORDINATES, ''));
         }
 
-        $this->assertToken($request, 'node_insert');
+        $this->pages->assertToken($request, 'node_insert');
         $post = $request->request->all();
         $values = $this->submitted($post);
         try {
@@ -122,7 +117,7 @@ final readonly class NodePages
     {
         $node = $this->access->managed($actor, $this->nodeId($request));
         if (!$request->isMethod('POST')) {
-            $this->assertMethod($request, ['GET', 'HEAD']);
+            $this->pages->assertMethod($request, ['GET', 'HEAD']);
             $coordinates = array_map(
                 // Fixed decimals match the precision and notation accepted by NodeRules.
                 static fn (?float $value): string => null === $value ? '' : rtrim(rtrim(sprintf('%.9F', $value), '0'), '.'),
@@ -132,7 +127,7 @@ final readonly class NodePages
             return $this->form($node, ['name' => $node->name, 'map' => $node->map] + $coordinates);
         }
 
-        $this->assertToken($request, 'node_update');
+        $this->pages->assertToken($request, 'node_update');
         $post = $request->request->all();
         $values = $this->submitted($post);
         try {
@@ -152,17 +147,17 @@ final readonly class NodePages
             'input' => '', 'recipient_type' => '', 'stay' => true, 'error' => null, 'error_field' => null,
         ];
         if (!$request->isMethod('POST')) {
-            $this->assertMethod($request, ['GET', 'HEAD']);
+            $this->pages->assertMethod($request, ['GET', 'HEAD']);
 
-            return $this->page('node/propose.html.twig', $parameters);
+            return $this->pages->render('node/propose.html.twig', $parameters);
         }
 
-        $this->assertToken($request, 'node_propose');
+        $this->pages->assertToken($request, 'node_propose');
         $post = $request->request->all();
         try {
             $made = $this->handover->propose($actor, $node->id, $kind, $post);
         } catch (Rejected $rejected) {
-            return $this->page('node/propose.html.twig', [
+            return $this->pages->render('node/propose.html.twig', [
                 'input' => is_string($post['id_tech_c'] ?? null) ? trim($post['id_tech_c']) : '',
                 'recipient_type' => is_string($post['recipient_type'] ?? null) ? $post['recipient_type'] : '',
                 'stay' => NodeRules::checked($post['stay_tech_c'] ?? null),
@@ -182,9 +177,9 @@ final readonly class NodePages
         $id = $this->nodeId($request);
         $posted = $request->isMethod('POST');
         if ($posted) {
-            $this->assertToken($request, 'node_'.$action);
+            $this->pages->assertToken($request, 'node_'.$action);
         } else {
-            $this->assertMethod($request, ['GET', 'HEAD']);
+            $this->pages->assertMethod($request, ['GET', 'HEAD']);
         }
         $seen = $request->request->all()['proposal'] ?? null;
         $seen = is_string($seen) ? $seen : '';
@@ -204,7 +199,7 @@ final readonly class NodePages
         [$node, $proposal] = $subject instanceof Proposal ? [$subject->node, $subject] : [$subject, null];
 
         if (!$posted) {
-            return $this->page('node/confirm.html.twig', [
+            return $this->pages->render('node/confirm.html.twig', [
                 'action' => $action, 'node' => $node, 'proposal' => $proposal,
                 'contacts' => $this->queries->contacts([$node->ownerId, $node->techCId, ...(null === $proposal ? [] : [$proposal->recipientId])]),
             ]);
@@ -222,7 +217,7 @@ final readonly class NodePages
     /** @param array<string, mixed> $values name, map and the coordinate fields as entered */
     private function form(?Node $node, array $values, ?Rejected $rejected = null): Response
     {
-        return $this->page('node/form.html.twig', [
+        return $this->pages->render('node/form.html.twig', [
             'node' => $node, 'values' => $values, 'errors' => $rejected->errors ?? [], 'message' => $rejected?->getMessage(),
         ], null === $rejected ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY);
     }
@@ -233,13 +228,7 @@ final readonly class NodePages
      */
     private function result(string $status, array $messages, int $code = Response::HTTP_OK, ?array $recipient = null): Response
     {
-        return $this->page('node/result.html.twig', ['status' => $status, 'messages' => $messages, 'recipient' => $recipient], $code);
-    }
-
-    /** @param array<string, mixed> $parameters */
-    private function page(string $template, array $parameters, int $status = Response::HTTP_OK): Response
-    {
-        return new Response($this->twig->render($template, $parameters), $status, ['Cache-Control' => 'private, no-store']);
+        return $this->pages->render('node/result.html.twig', ['status' => $status, 'messages' => $messages, 'recipient' => $recipient], $code);
     }
 
     /**
@@ -264,21 +253,5 @@ final readonly class NodePages
         $id = is_string($raw) ? filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
 
         return false === $id ? throw new NotFoundHttpException() : $id;
-    }
-
-    private function assertToken(Request $request, string $id): void
-    {
-        $token = $request->request->all()['_csrf_token'] ?? null;
-        if (!is_string($token) || !$this->csrf->isTokenValid(new CsrfToken($id, $token))) {
-            throw new AccessDeniedHttpException('Invalid CSRF token.');
-        }
-    }
-
-    /** @param list<string> $allowed */
-    private function assertMethod(Request $request, array $allowed): void
-    {
-        if (!in_array($request->getMethod(), $allowed, true)) {
-            throw new MethodNotAllowedHttpException($allowed);
-        }
     }
 }
