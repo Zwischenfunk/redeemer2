@@ -30,9 +30,7 @@ final class MailboxChecker
 
     private const MAX_ID_LENGTH = 100;
     private const MAX_ADDRESS_ECHO_LENGTH = 254;
-    private const PENDING_CODE = '001';
     private const PENDING_LINE = 'Prüfung läuft...';
-    private const GREYLIST_CODES = ['450', '451', '452', '454'];
 
     public function __construct(
         private readonly VerifyCache $cache,
@@ -54,19 +52,19 @@ final class MailboxChecker
         $parsed = MailboxAddress::parse($address);
         if (null === $parsed) {
             // The echo must be valid UTF-8 for JSON, and the input is not trusted.
-            return new MailboxStatus(ReplyText::limit(ReplyText::clean($address), self::MAX_ADDRESS_ECHO_LENGTH), '000', false, 'falsches E-Mail Format', $id, '0');
+            return new MailboxStatus(ReplyText::limit(ReplyText::clean($address), self::MAX_ADDRESS_ECHO_LENGTH), ResultCode::BAD_FORMAT, false, 'falsches E-Mail Format', $id, ResultCode::CATCH_ALL_NOT_PROBED);
         }
         $mail = $parsed->value;
         $now = $this->now();
 
         $waitUntil = $session?->greylistUntil($mail);
         if (null !== $waitUntil && $waitUntil > $now) {
-            return new MailboxStatus($mail, '498', true, 'Greylist-Wartezeit: '.($waitUntil - $now).'sek', $id, '0');
+            return new MailboxStatus($mail, ResultCode::GREYLIST_WAIT, true, 'Greylist-Wartezeit: '.($waitUntil - $now).'sek', $id, ResultCode::CATCH_ALL_NOT_PROBED);
         }
 
         $remembered = $session?->result($mail);
         if (null !== $remembered && $remembered->until > $now) {
-            $verbose = self::PENDING_CODE === $remembered->code ? $remembered->line : 'Cached: '.$remembered->line;
+            $verbose = ResultCode::PENDING === $remembered->code ? $remembered->line : 'Cached: '.$remembered->line;
 
             return new MailboxStatus($mail, $remembered->code, true, $verbose, $id, $remembered->catchAll);
         }
@@ -79,7 +77,7 @@ final class MailboxChecker
         }
 
         if (null !== $session) {
-            $session->remember($mail, new ShortTermResult($now + self::PENDING_SECONDS, self::PENDING_CODE, self::PENDING_LINE, '0'));
+            $session->remember($mail, new ShortTermResult($now + self::PENDING_SECONDS, ResultCode::PENDING, self::PENDING_LINE, ResultCode::CATCH_ALL_NOT_PROBED));
             $session->save();
         }
 
@@ -93,13 +91,13 @@ final class MailboxChecker
         $result = $this->probe->probe($address, $trace);
         $line = ReplyText::clean($result->text);
         $code = $result->code;
-        // Only a real SMTP reply (2xx to 5xx) can say that a mailbox is missing, not the probe's own failure codes.
-        if ((int) $code < 600 && self::saysMailboxIsMissing($line, $mail)) {
-            $code = '499';
+        // Only a real SMTP reply can say that a mailbox is missing, not the probe's own failure codes.
+        if (ResultCode::isServerReply($code) && self::saysMailboxIsMissing($line, $mail)) {
+            $code = ResultCode::MAILBOX_MISSING;
         }
 
         $done = $this->now();
-        if (in_array($code, self::GREYLIST_CODES, true) || 1 === preg_match('/greylist/iD', $line)) {
+        if (ResultCode::isGreylistReply($code) || 1 === preg_match('/greylist/iD', $line)) {
             $session?->holdGreylist($mail, $done + self::GREYLIST_WAIT_SECONDS);
         } else {
             $this->cache->store($mail, $code, $result->catchAll, ReplyText::limit(str_replace($mail, '', $line)));

@@ -96,7 +96,7 @@ final class SmtpRecipientProbe implements RecipientProbe
             return $this->dialogue($session, $address);
         }
 
-        return new ProbeResult('998', ReplyText::clean('All connection attempts failed: '.$reason));
+        return new ProbeResult(ResultCode::CONNECT_FAILED, ReplyText::clean('All connection attempts failed: '.$reason));
     }
 
     /** @return \Generator<int, array{MailHost, string, int}> host, address and port to try, in dial order */
@@ -135,7 +135,7 @@ final class SmtpRecipientProbe implements RecipientProbe
 
     private function dialogue(SmtpSession $session, MailboxAddress $address): ProbeResult
     {
-        $catchAll = '0';
+        $catchAll = ResultCode::CATCH_ALL_NOT_PROBED;
         try {
             // The legacy verifier read the replies to HELO, RSET and the second MAIL FROM but never looked at them.
             $session->send('HELO '.$this->heloName);
@@ -143,7 +143,7 @@ final class SmtpRecipientProbe implements RecipientProbe
             $session->send('MAIL FROM:<'.$this->sender.'>');
             $sender = $session->reply();
             if (in_array($sender->code, self::SENDER_REFUSED, true)) {
-                return $this->result($sender, '0');
+                return $this->result($sender, ResultCode::CATCH_ALL_NOT_PROBED);
             }
 
             $session->send('RCPT TO:<'.self::CATCH_ALL_LOCAL_PART.'@'.$address->domain.'>');
@@ -156,7 +156,7 @@ final class SmtpRecipientProbe implements RecipientProbe
 
             return $this->result($session->reply(), $catchAll);
         } catch (SmtpFailure $failure) {
-            return new ProbeResult('999', ReplyText::clean('failed: '.$failure->getMessage()), $catchAll);
+            return new ProbeResult(ResultCode::DIALOGUE_FAILED, ReplyText::clean('failed: '.$failure->getMessage()), $catchAll);
         } finally {
             $session->end();
         }

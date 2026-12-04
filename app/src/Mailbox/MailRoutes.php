@@ -25,16 +25,16 @@ final readonly class MailRoutes
         return new self($hosts, '', '');
     }
 
-    /** Result code 994: the domain has no MX records and does not resolve, or its null MX says it takes no mail. */
+    /** {@see ResultCode::NO_MAIL_HOST}: the domain has no MX records and does not resolve, or its null MX says it takes no mail. */
     public static function noMailHost(string $reason): self
     {
-        return new self([], '994', $reason);
+        return new self([], ResultCode::NO_MAIL_HOST, $reason);
     }
 
-    /** Result code 996: the domain names mail hosts, but none has an address the probe may dial. */
+    /** {@see ResultCode::NO_DIALABLE_ADDRESS}: the domain names mail hosts, but none has an address the probe may dial. */
     public static function noDialableAddress(string $reason): self
     {
-        return new self([], '996', $reason);
+        return new self([], ResultCode::NO_DIALABLE_ADDRESS, $reason);
     }
 
     public function failed(): bool
