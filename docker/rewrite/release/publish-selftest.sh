@@ -85,6 +85,8 @@ for id in PAR-EXCL-01 PAR-EXCL-02 PAR-EXCL-03; do expect_line "^- \*\*$id\*\*: [
 for id in O-1 O-2 O-3 O-5 O-8 O-10; do expect_line "^- \*\*$id\*\* \(blocker; open, not passed\): [^ ]"; done
 for id in O-4 O-6 O-7 O-9 O-11 O-12 O-13; do expect_line "^- \*\*$id\*\* \(open, not passed\): [^ ]"; done
 expect_line "^- \(open, not passed\) No rate limit on the password reset"
+expect_line "^- \(open, not passed\) Test run against the original schema dump .*REWRITE_SCHEMA_FILE"
+expect_line "^- \(open, not passed\) Release evidence of #10: .*no .v\*. tag was pushed"
 # A wrapped list item of the matrix stays one line in the notes.
 expect_line "^- \*\*O-8\*\* .*smokeping6.*update_lastseen"
 expect_not_listed "PAR-EXCL-04"

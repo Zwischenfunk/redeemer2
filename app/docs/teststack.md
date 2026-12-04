@@ -247,6 +247,9 @@ REWRITE_SCHEMA_FILE=/pfad/zum/redeemer-schema.sql make rewrite-down rewrite-test
 Keine Migrationen, kein Zugriff auf Produktion. Der Seed und alle Tests laufen mit beiden Varianten (die Seed-Summen
 sind identisch).
 
+Note (#10): this has not been re-verified for the tests added in #10; the run against the original schema dump is an
+open maintainer step (see `paritaet.md`, section 7.6, and `release.md`, Evidence).
+
 | Unterschied | Fixture (portal-Dump) | Legacy-Dump |
 |---|---|---|
 | Views (`f_dns`, `r_dns`, `smokeping`, `smokeping6`, `members_and_roles` u. a.), `*_backup`-Tabellen | fehlen | vorhanden |

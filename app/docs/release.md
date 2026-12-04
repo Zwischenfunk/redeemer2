@@ -163,6 +163,13 @@ docker/rewrite/release/release-notes.sh 1.2.3 "$(git rev-parse HEAD)" "$(printf 
 * Commit: in the release notes, in `REVISION` inside the archive and as the tag target
   (`git rev-parse vX.Y.Z^{commit}`). All three must be the same.
 
+Status for #10 (**open, not passed**; also listed in `paritaet.md`, section 7.6):
+
+* No `v*` tag has been pushed yet. The link to a green release run, the download assets and the released commit id
+  are still missing. Maintainer step: push the first tag on `main` and add the three items here.
+* The test run against the original schema dump (`REWRITE_SCHEMA_FILE`, see `teststack.md`) was not done for #10.
+  Maintainer step in an environment that is authorised to hold the dump: `REWRITE_SCHEMA_FILE=… make rewrite-down rewrite-test`.
+
 ### Maintainer steps (open)
 
 These settings are outside the repository files. The workflow does not depend on them to run, but without them

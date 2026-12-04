@@ -606,6 +606,11 @@ Open operator points (section 9; a blocker must be answered before #11 goes to p
 - O-12: should a handover proposal keep showing name and e-mail of any member?
 - O-13: scripts or cron jobs that call `php verifymail.php` (alias for `app:mailbox:verify`).
 - No rate limit on the password reset (7.2) and on the mailbox probe (7.4).
+- Test run against the original schema dump (`REWRITE_SCHEMA_FILE`, see `teststack.md`): not done for #10; the
+  #10 tests ran only on the fixture schema. Maintainer step in an environment that is authorised to hold the dump.
+- Release evidence of #10: at acceptance time no `v*` tag was pushed, so the link to a green release run, the
+  download assets and the released commit id were not recorded. Maintainer step: push the first tag and record them
+  in `release.md` (Evidence).
 
 
 ## 8. Vorhandene Evidenz im Altbestand
