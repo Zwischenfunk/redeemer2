@@ -96,3 +96,20 @@ rewrite-release-smoke: rewrite-release-version-required
 # archives, missing rights and broken configuration before it changes anything, and that it switches and rolls back
 rewrite-deploy-selftest:
 	docker/rewrite/deploy/deploy-selftest.sh "$(RELEASE_DIR)/deploy-selftest"
+
+# Deployment demo, see app/docs/deployment.md: builds two release archives (if missing) and installs them with
+# redeemer-deploy on a simulated target server (PHP-FPM + nginx with the production snippet, DB, LDAP, Mailpit).
+# It checks HTTP after install, corrupt archive, missing rights, switch while serving, re-install and rollback,
+# then tears the stack down. Own compose project and ports, so it never stops another stack.
+DEPLOY_DEMO_VERSION_A ?= 0.0.0-demo.a
+DEPLOY_DEMO_VERSION_B ?= 0.0.0-demo.b
+DEPLOY_DEMO = docker compose -p redeemer-deploy-demo -f compose.rewrite.yaml -f docker/rewrite/deploy/compose.demo.yaml
+DEPLOY_DEMO_HTTP_PORT ?= 18484
+DEPLOY_DEMO_MAIL_UI_PORT ?= 18485
+
+$(RELEASE_DIR)/redeemer-%.tar.gz:
+	$(MAKE) --no-print-directory rewrite-release VERSION=$*
+
+rewrite-deploy-demo: $(RELEASE_DIR)/redeemer-$(DEPLOY_DEMO_VERSION_A).tar.gz $(RELEASE_DIR)/redeemer-$(DEPLOY_DEMO_VERSION_B).tar.gz
+	DEPLOY_DEMO="$(DEPLOY_DEMO)" DEPLOY_DEMO_HTTP_PORT="$(DEPLOY_DEMO_HTTP_PORT)" DEPLOY_DEMO_MAIL_UI_PORT="$(DEPLOY_DEMO_MAIL_UI_PORT)" \
+		docker/rewrite/deploy/demo.sh $^ "$(RELEASE_DIR)/deploy-demo"

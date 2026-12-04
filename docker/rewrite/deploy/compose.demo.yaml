@@ -1,0 +1,41 @@
+# Deployment demo (make rewrite-deploy-demo, see app/docs/deployment.md): simulates the target server on top of the
+# isolated test stack. Use it together with compose.rewrite.yaml under an own project name, e.g.
+#   docker compose -p redeemer-deploy-demo -f compose.rewrite.yaml -f docker/rewrite/deploy/compose.demo.yaml
+# Paths are relative to the repository root (the directory of the first compose file).
+#
+# server: PHP-FPM 8.4 + PHP CLI with the server layout /srv/redeemer (releases/, current, previous), the external
+#         configuration /etc/redeemer/redeemer.env (also the FPM environment, like a systemd EnvironmentFile),
+#         the session dir and the installer /usr/local/sbin/redeemer-deploy. No Composer runs there.
+# web:    nginx with the production snippet nginx-redeemer.conf, serving /srv/redeemer/current/public read-only.
+services:
+  server:
+    image: redeemer-rewrite-php:8.4
+    env_file: docker/rewrite/deploy/demo.env
+    volumes:
+      - deploy-srv:/srv/redeemer
+      - deploy-sessions:/var/lib/redeemer/sessions
+      - ./docker/rewrite/deploy/demo.env:/etc/redeemer/redeemer.env:ro
+      - ./docker/rewrite/deploy/redeemer-deploy:/usr/local/sbin/redeemer-deploy:ro
+      - ${DEPLOY_DEMO_DOWNLOADS:-./dist/deploy-demo/downloads}:/downloads:ro
+    depends_on:
+      db: {condition: service_healthy}
+      ldap: {condition: service_healthy}
+      mail: {condition: service_healthy}
+    networks: [stack]
+
+  web:
+    image: nginx:1.28-alpine
+    ports:
+      - "127.0.0.1:${DEPLOY_DEMO_HTTP_PORT:-18484}:80"
+      - "127.0.0.1:${DEPLOY_DEMO_MAIL_UI_PORT:-18485}:8025"
+    volumes:
+      - ./docker/rewrite/deploy/demo-nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/rewrite/deploy/nginx-redeemer.conf:/etc/nginx/snippets/redeemer.conf:ro
+      - deploy-srv:/srv/redeemer:ro
+    depends_on:
+      server: {condition: service_started}
+    networks: [stack, edge]
+
+volumes:
+  deploy-srv:
+  deploy-sessions:
