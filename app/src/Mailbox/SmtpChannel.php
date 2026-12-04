@@ -11,7 +11,7 @@ interface SmtpChannel
     /**
      * Reads the next line of the server.
      *
-     * @param int $deadlineNs absolute limit on the `hrtime(true)` clock; the whole call, not each byte, must end by then
+     * @param int $deadlineNs absolute limit on the {@see Nanoseconds::now()} clock; the whole call, not each byte, must end by then
      *
      * @return string the line without its line ending
      *

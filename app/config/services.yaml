@@ -18,7 +18,7 @@ services:
             - '../src/Member/{Actor,Profile,Permission,Outcome,Status,SearchFilter,Denied,NotFound,BackendFailure}.php'
             - '../src/Node/{Node,Proposal,ProposalKind,Rejected}.php'
             # Value classes, helpers and objects that exist once per request or per connection are no services.
-            - '../src/Mailbox/{CachedVerdict,MailboxAddress,MailboxStatus,MailHost,MailRoutes,ProbeResult,ReplyText,SessionShortTermState,ShortTermResult,SmtpFailure,SmtpReply,SmtpSession,StreamSmtpChannel}.php'
+            - '../src/Mailbox/{CachedVerdict,MailboxAddress,MailboxStatus,MailHost,MailRoutes,Nanoseconds,ProbeResult,ReplyText,SessionShortTermState,ShortTermResult,SmtpFailure,SmtpReply,SmtpSession,StreamSmtpChannel}.php'
 
     App\Security\BrowserAuthenticator:
         arguments:

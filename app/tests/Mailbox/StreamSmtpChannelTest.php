@@ -2,6 +2,7 @@
 
 namespace App\Tests\Mailbox;
 
+use App\Mailbox\Nanoseconds;
 use App\Mailbox\SmtpFailure;
 use App\Mailbox\StreamSmtpChannel;
 use PHPUnit\Framework\TestCase;
@@ -24,7 +25,7 @@ final class StreamSmtpChannelTest extends TestCase
 
     private static function in(float $seconds): int
     {
-        return hrtime(true) + (int) ($seconds * 1_000_000_000);
+        return Nanoseconds::now() + Nanoseconds::fromSeconds($seconds);
     }
 
     public function testReadsLinesAndStripsTheLineEnding(): void

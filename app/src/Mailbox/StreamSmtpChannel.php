@@ -51,7 +51,7 @@ final class StreamSmtpChannel implements SmtpChannel
     {
         $stream = $this->open();
         $data = $command."\r\n";
-        $deadlineNs = hrtime(true) + (int) (self::WRITE_SECONDS * 1_000_000_000);
+        $deadlineNs = Nanoseconds::now() + Nanoseconds::fromSeconds(self::WRITE_SECONDS);
         while ('' !== $data) {
             $written = @fwrite($stream, $data);
             if (false === $written) {
@@ -91,14 +91,15 @@ final class StreamSmtpChannel implements SmtpChannel
      */
     private function wait($stream, bool $forReading, int $deadlineNs): void
     {
-        $remainingNs = $deadlineNs - hrtime(true);
+        $remainingNs = $deadlineNs - Nanoseconds::now();
         if ($remainingNs <= 0) {
             throw new SmtpFailure('the server did not answer in time');
         }
         $read = $forReading ? [$stream] : null;
         $write = $forReading ? null : [$stream];
         $except = null;
-        $ready = @stream_select($read, $write, $except, intdiv($remainingNs, 1_000_000_000), intdiv($remainingNs % 1_000_000_000, 1000));
+        [$seconds, $microseconds] = Nanoseconds::toSecondsAndMicroseconds($remainingNs);
+        $ready = @stream_select($read, $write, $except, $seconds, $microseconds);
         if (false === $ready) {
             throw new SmtpFailure('waiting for the server failed');
         }

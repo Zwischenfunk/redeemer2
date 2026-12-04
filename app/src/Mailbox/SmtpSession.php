@@ -94,7 +94,7 @@ final class SmtpSession
 
     private function readDeadline(): int
     {
-        return min(($this->monotonicNs)() + (int) (self::READ_SECONDS * 1_000_000_000), $this->deadlineNs);
+        return min(($this->monotonicNs)() + Nanoseconds::fromSeconds(self::READ_SECONDS), $this->deadlineNs);
     }
 
     private function count(string $line): void

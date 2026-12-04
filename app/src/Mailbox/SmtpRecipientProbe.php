@@ -48,7 +48,7 @@ final class SmtpRecipientProbe implements RecipientProbe
         $address = MailboxAddress::parse($sender) ?? throw new \InvalidArgumentException('The probe sender must be a plain e-mail address.');
         $this->sender = $address->value;
         $this->heloName = $address->domain;
-        $this->monotonicNs = $monotonicNs ?? static fn (): int => (int) hrtime(true); // the real clock
+        $this->monotonicNs = $monotonicNs ?? Nanoseconds::now(...);
     }
 
     public function probe(MailboxAddress $address, ?\Closure $trace = null): ProbeResult
@@ -72,7 +72,7 @@ final class SmtpRecipientProbe implements RecipientProbe
             return new ProbeResult($routes->failureCode, ReplyText::clean($routes->failureText));
         }
 
-        $deadlineNs = ($this->monotonicNs)() + (int) (self::TOTAL_SECONDS * 1_000_000_000);
+        $deadlineNs = ($this->monotonicNs)() + Nanoseconds::fromSeconds(self::TOTAL_SECONDS);
         $reason = 'no mail host could be tried';
         $connects = 0;
         foreach (self::targets($routes) as [$host, $ip, $port]) {
@@ -118,7 +118,7 @@ final class SmtpRecipientProbe implements RecipientProbe
      */
     private function greeted(string $ip, int $port, int $remainingNs, int $deadlineNs, \Closure $emit): SmtpSession
     {
-        $channel = $this->connector->connect($ip, $port, min(self::CONNECT_SECONDS, $remainingNs / 1_000_000_000));
+        $channel = $this->connector->connect($ip, $port, min(self::CONNECT_SECONDS, Nanoseconds::toSeconds($remainingNs)));
         $session = new SmtpSession($channel, $this->monotonicNs, $deadlineNs, $emit);
         try {
             $greeting = $session->reply();
