@@ -332,17 +332,19 @@ production access, synthetic data only). It builds two release archives (`make r
   `X-Demo-Release-Root` with the release that served a request;
 * tears the stack down (also on failure, after printing the logs).
 
-Evidence of the run on branch `rewrite/11-installer` (archives built from commit `3d56a1259b34`, both
-`verify.sh` OK, 46 checks `ok`, result `demo: OK`):
+Evidence of the run on branch `rewrite/11-installer` at commit `350d68e81919fa4f6a61a7a2301f9ca3ec15ba4a` (the
+commit before this evidence was recorded): installer `redeemer-deploy` of that commit, both archives built locally
+from that commit with `make rewrite-release`, both `verify.sh` OK, 46 checks `ok`, result `demo: OK`. In the same
+state `make rewrite-lint` passed (including `deploy-selftest: OK`).
 
 | Step | Result |
 |---|---|
 | One-time setup | `mkdir /srv/redeemer/releases`; sessions dir owned by `www-data`. |
-| 1. Install A with the expected commit | `current -> releases/0.0.0-demo.a-3d56a1259b34`; login form 200, login 301 with `X-Login-OK: User=testuser; Id=3`, profile 200 with the member and the role group from the single-quoted `USER_ROLES`, asset 200, internal paths 404; served by A. |
+| 1. Install A with the expected commit | `current -> releases/0.0.0-demo.a-350d68e81919`; login form 200, login 301 with `X-Login-OK: User=testuser; Id=3`, profile 200 with the member and the role group from the single-quoted `USER_ROLES`, asset 200, internal paths 404; served by A. |
 | 2. Corrupt archive (one byte appended) | Refused: `checksum mismatch`; `current` and `releases/` unchanged; profile 200, served by A. |
 | 3a. Session dir not writable (`chown root`, `chmod 755`) | Refused: `the PHP-FPM user cannot write to /var/lib/redeemer/sessions`; nothing changed; served by A. |
 | 3b. Install without sudo (as `www-data`) | Refused: `no write permission on /srv/redeemer ...`; nothing changed; served by A. |
-| 4. Install B while A serves | 59 of 59 requests in a loop during the install gave 200; requests before the switch served by A, after it by B; the login session from A stays valid on B; `previous -> A`. |
+| 4. Install B while A serves | 63 of 63 requests in a loop during the install gave 200; requests before the switch served by A, after it by B; the login session from A stays valid on B; `previous -> A`. |
 | 5. Re-install B | `release ... is already active; nothing to do`, no reload. |
 | 6. Rollback | `current -> A`, `previous -> B`; profile and a new login work, served by A; `redeemer-deploy console` runs `bin/console` of A in `prod`. |
 | 7. Named rollback to B, install of A again | B active and served; the install of A re-uses the unpacked tree and makes A active again. |
