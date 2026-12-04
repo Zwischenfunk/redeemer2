@@ -11,7 +11,7 @@ oder Produktion. Alle Werte und Daten sind synthetisch.
 | `make rewrite-up` | Baut das PHP-8.4-Image, installiert `composer.lock` nach `app/vendor/` (eigener Container mit Netz), startet nginx/PHP-FPM, PostgreSQL 13, OpenLDAP und Mailpit und wartet auf „healthy“. |
 | `make rewrite-test` | Startet bei Bedarf den Stack und führt die komplette PHPUnit-Suite aus (`mailbox` + `stack` + `http`). |
 | `make rewrite-probe` | Nur die Suite `stack`: Seeds, DB, LDAP, Mailpit, kein Egress. Das ist die Probe für den späteren CI-Stack. |
-| `make rewrite-lint` | `composer validate --strict`, PHP-/Twig-/YAML-Lint, PHPStan (Level 6, `app/phpstan.neon.dist`) und actionlint (Image per Digest gepinnt). |
+| `make rewrite-lint` | `composer validate --strict`, PHP-/Twig-/YAML-Lint, PHPStan (Level 6, `app/phpstan.neon.dist`), actionlint (Image per Digest gepinnt) und `make rewrite-release-selftest`. |
 | `make rewrite-audit` | `composer audit --locked` gegen das Lockfile (braucht Internet, läuft im Container `composer`). |
 | `make rewrite-qa` | Alles der CI: `rewrite-lint`, `rewrite-audit`, `rewrite-test`. |
 | `make rewrite-down` | Stoppt den Stack und löscht seine Volumes. Der nächste Start ist frisch. |

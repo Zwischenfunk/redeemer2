@@ -29,7 +29,7 @@ rewrite-probe: rewrite-up
 rewrite-down:
 	$(REWRITE) --profile tools down --volumes --remove-orphans
 
-# Static checks without the stack: composer validate, PHP/Twig/YAML lint, PHPStan, workflow lint
+# Static checks without the stack: composer validate, PHP/Twig/YAML lint, PHPStan, workflow lint, release script self-tests
 rewrite-lint:
 	$(REWRITE) build php
 	$(REWRITE) run --rm composer composer install --no-interaction --prefer-dist
@@ -39,6 +39,7 @@ rewrite-lint:
 	$(REWRITE) run --rm --no-deps tools php bin/console lint:yaml config
 	$(REWRITE) run --rm --no-deps tools vendor/bin/phpstan analyse --no-progress --memory-limit=512M
 	docker run --rm -v "$(CURDIR):/repo" -w /repo rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 -color
+	$(MAKE) --no-print-directory rewrite-release-selftest
 
 # Checks composer.lock against the advisory database (needs the internet, so it runs in the composer container)
 rewrite-audit:
