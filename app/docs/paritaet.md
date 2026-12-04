@@ -48,11 +48,11 @@ Gerätebesitz folgt dem Node, IPv6 dem Node bzw. Gerät.
 Rewrite POST+CSRF, siehe A-1). *POST* = schon im Altsystem POST (`do=true`),
 im Rewrite zusätzlich CSRF.
 
-**Test-Spalte**: konkrete PHPUnit-Tests als `` `KurzerKlassenname::testMethode` ``; Stack-Tests laufen
-mit PHPUnit (#3, siehe [teststack.md](teststack.md)). In 3.3–3.5 stehen die Negativtests (fremdes Objekt
-oder fehlendes Recht → verweigert) nach dem Marker `neg:`. Ein Skripttest (`` `name.test.cjs` ``, Node
-`--test` in `tests/Js`) ergänzt einen PHPUnit-Verweis, ersetzt ihn aber nicht. Der Wächter
-`tests/Docs/ParityMatrixTest` prüft das ohne Stack (Abschnitt 7.6). „Altbestand“ nennt vorhandene Evidenz
+**Test column**: concrete PHPUnit tests as `` `ShortClassName::testMethod` ``; stack tests run with PHPUnit
+(#3, see [teststack.md](teststack.md)). In 3.3–3.5 the negative tests (foreign object or missing right → denied)
+follow the marker `neg:`. A script test (`` `name.test.cjs` ``, Node `--test` in `tests/Js`) adds to a PHPUnit
+reference, but never replaces it. The guard `tests/Docs/ParityMatrixTest` checks this without the stack
+(section 7.6). „Altbestand“ nennt vorhandene Evidenz
 in `tests/e2e/test-local-web.py` (Abschnitt 8); sie ersetzt den Rewrite-Test
 nicht.
 
@@ -176,7 +176,7 @@ Rechte für Mitglieder-, Node-, Geräte- und IPv6-Zeilen folgen der
 Altlogik `fetchMyStuff()`/`checkRights`: Mengen `members`, `owner`, `nodes`,
 `devices`, `ip6`; Vorschläge zählen über die negierte Node-ID zu den eigenen
 Nodes. Jede Zeile in 3.3–3.5 hat zusätzlich einen Negativtest (fremdes
-Objekt → verweigert), der in der Spalte „Test“ nach `neg:` steht.
+Objekt → verweigert). Since #10 the Test column names it after the marker `neg:`.
 
 ### 3.6 Mailbox-Status (#8)
 
@@ -280,7 +280,7 @@ Altverhalten ohne Entscheidung (Abschnitt 7.1) wird bis zu einer Entscheidung
 
 Die Matrixzeilen AUTH-09..11, NAV-07 und MEM-01..18 sind mit PHPUnit-Tests gegen den echten Stack belegt
 (`tests/Http/{MemberCreateTest,MemberProfileTest,MemberSearchTest,MemberDeleteTest,ImpersonationTest,PasswordResetTest}`,
-Teilfehler in `MemberAccountsFailureTest`); die Spalte „Test“ nennt seit #10 die konkreten Tests (Abschnitt 7.6).
+Teilfehler in `MemberAccountsFailureTest`). Since #10 the Test column names the concrete tests (section 7.6).
 Festlegungen, die über die Matrix hinausgehen:
 
 - **HTTP-Codes:** 200 Erfolg; 422 Validierung/Vorbedingung (Formular mit Werten und Fehlern); 409 Löschen nicht möglich
@@ -309,7 +309,7 @@ Festlegungen, die über die Matrix hinausgehen:
 
 Die Matrixzeilen NODE-01..16 und HOME-04 sind mit PHPUnit-Tests gegen den echten Stack belegt
 (`tests/Http/{NodeOverviewTest,NodeCrudTest,NodeHandoverTest}`, Sperren und Transaktionen in `NodeWriteTest`); die
-Matrix-ID steht als Kommentar am Test, die Spalte „Test“ nennt seit #10 die konkreten Tests (Abschnitt 7.6). Geschrieben wird
+Matrix-ID steht als Kommentar am Test. Since #10 the Test column names the concrete tests (section 7.6). Geschrieben wird
 ausschließlich über `insertnode`, `updatenode`, `deletenode` und, wie im Altsystem, direkt in `nodes` (Vorschlag,
 Annahme, Rückgabe). Festlegungen, die über die Matrix hinausgehen:
 
@@ -661,8 +661,8 @@ werden. Wo „Blocker“ steht, darf #11 nicht ohne Antwort in Produktion gehen.
 
 ## 10. Abnahmeregel für #10
 
-In #10 angewendet; Nachweis und offene Punkte in Abschnitt 7.6. Regeln 1 und 2 prüft
-`tests/Docs/ParityMatrixTest` (Verweise vorhanden und existent), die volle Suite prüft, dass sie grün sind.
+Applied in #10; evidence and open points are in section 7.6. `tests/Docs/ParityMatrixTest` checks rules 1 and 2
+(references are present and exist); the full suite proves that they are green.
 
 1. Jede Pflicht-/bedingt-Zeile aus 3.1–3.6 und 5 hat einen grünen benannten
    Test; Negativtests für 3.3–3.5 sind enthalten.
