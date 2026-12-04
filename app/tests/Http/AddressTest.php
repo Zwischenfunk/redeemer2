@@ -28,6 +28,25 @@ final class AddressTest extends DeviceTestCase
             self::pick($this->addressAt('2a02:61:1::22'), 'id_nodes', 'id_devices', 'name', 'dns_forward', 'dns_reverse', 'smokeping'));
     }
 
+    /**
+     * PAR-IP6-05: the insert form offers the EUI-64 helper of devices.js (computed in tests/Js/devices.test.cjs), and
+     * the server accepts the address the helper proposes for a MAC.
+     */
+    public function testInsertFormOffersTheEui64Helper(): void
+    {
+        $path = self::path('ip6', ['action' => 'insert', 'id_nodes' => 1]);
+        $user = $this->loggedIn('testuser');
+        $form = $user->get($path)->getContent();
+        self::assertStringContainsString('<button type="button" data-propose="eui64">EUI-64 aus der MAC</button>', $form);
+        self::assertStringContainsString('<script src="/wien/assets/devices.js"', $form);
+        self::assertSame(200, $user->get('/assets/devices.js')->getStatusCode());
+
+        $response = $this->submit($user, $path, 'ip6-insert', ['ids' => 'n-1', 'mac' => 'AA-BB-CC-DD-EE-0F', 'ip6' => '2a02:61:0:ff:a8bb:ccff:fedd:ee0f', 'name' => 'alpha-eui']);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['id_nodes' => 1, 'mac' => 'aa:bb:cc:dd:ee:0f'], self::pick($this->addressAt('2a02:61:0:ff:a8bb:ccff:fedd:ee0f'), 'id_nodes', 'mac'));
+    }
+
     /** PAR-IP6-01: an address of a device takes the device name; a posted name is ignored. */
     public function testOwnerCreatesADeviceAddress(): void
     {

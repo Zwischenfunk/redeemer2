@@ -40,6 +40,34 @@ final class BrowserLoginTest extends StackTestCase
         }
     }
 
+    /** PAR-AUTH-01: the login form has the legacy fields, and its CSRF cookie lives 5 minutes below /wien/. */
+    public function testLoginFormSetsAFiveMinuteCsrfCookie(): void
+    {
+        $response = $this->request('GET', '/');
+        $html = $response->getContent();
+
+        self::assertSame(200, $response->getStatusCode());
+        foreach (['nickname', 'password', 'CSRFtoken'] as $field) {
+            self::assertStringContainsString('name="'.$field.'"', $html);
+        }
+        $cookie = implode("\n", preg_grep('/^CSRFtoken=/', $response->getHeaders(false)['set-cookie']) ?: []);
+        self::assertMatchesRegularExpression('/^CSRFtoken=[^;]+; expires=[^;]+; Max-Age=(29\d|300); path=\/wien\/; httponly; samesite=strict$/i', $cookie);
+        self::assertStringContainsString('no-store', $response->getHeaders(false)['cache-control'][0]);
+    }
+
+    /** PAR-AUTH-04: a POST without nickname and password is no login attempt; it shows the login form again. */
+    public function testPostWithoutCredentialsShowsOnlyTheLoginForm(): void
+    {
+        [, $cookies] = $this->loginPage();
+        foreach ([[], ['nickname' => 'testuser'], ['password' => 'rewrite-test-only']] as $body) {
+            $response = $this->request('POST', '/', $cookies, $body);
+            self::assertSame(200, $response->getStatusCode());
+            self::assertStringContainsString('name="CSRFtoken"', $response->getContent());
+            self::assertArrayNotHasKey('x-login-ok', $response->getHeaders(false));
+            self::assertArrayNotHasKey('x-login-failed', $response->getHeaders(false));
+        }
+    }
+
     public function testLegacyIndexLoginPreservesRequestedUri(): void
     {
         $before = $this->db()->fetchOne('SELECT last_login FROM members WHERE id = 3');
