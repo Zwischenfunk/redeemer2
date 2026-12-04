@@ -174,20 +174,41 @@ final class DeviceCrudTest extends DeviceTestCase
         self::assertSame($before, $this->state());
     }
 
-    /** @param array<string, int|string> $query */
-    #[DataProvider('deviceWrites')]
-    public function testWritesNeedAValidToken(string $form, array $query, string $action): void
+    /** @return iterable<string, array{string, array<string, int|string>}> write requests of testuser on own objects */
+    public static function tokenWrites(): iterable
+    {
+        foreach (self::deviceWrites() as $name => [, $query]) {
+            yield 'device '.$name => ['devices', $query];
+        }
+        yield 'IPv6 update' => ['ip6', ['action' => 'update', 'id_nodes' => 1, 'id' => 2]];
+        yield 'IPv6 delete' => ['ip6', ['action' => 'delete', 'id_nodes' => 1, 'id' => 2]];
+        yield 'IPv6 move' => ['devices', ['action' => 'move6', 'id_nodes' => 1, 'id' => 2]];
+        // gamma has no v642 device yet, so the limit does not stop the request before the token check.
+        yield 'v642 insert' => ['v642', ['action' => 'insert', 'id_nodes' => 3]];
+        yield 'v642 update' => ['v642', ['action' => 'update', 'id_nodes' => 1, 'id' => 4]];
+        yield 'v642 delete' => ['v642', ['action' => 'delete', 'id_nodes' => 1, 'id' => 4]];
+    }
+
+    /**
+     * PAR-DEV-02-neg to PAR-DEV-06-neg, PAR-IP6-02-neg, PAR-IP6-03-neg, PAR-V642-01-neg to PAR-V642-04-neg: the actor
+     * manages the object, so only the missing, forged or foreign token gives the 403; nothing changes.
+     *
+     * @param array<string, int|string> $query
+     */
+    #[DataProvider('tokenWrites')]
+    public function testWritesNeedAValidToken(string $section, array $query): void
     {
         $before = $this->state();
         $user = $this->loggedIn('testuser');
-        $path = self::path('devices', $query);
+        $path = self::path($section, $query);
+        $fields = ['name' => 'alpha-r9', 'id_nodes' => '3', 'ids' => 'n-1', 'id_ips' => '201'];
+        self::assertSame(200, $user->get($path)->getStatusCode());
 
-        self::assertSame(403, $user->post($path, ['name' => 'alpha-r9', 'id_nodes' => '3'])->getStatusCode());
-        self::assertSame(403, $user->post($path, ['name' => 'alpha-r9', 'id_nodes' => '3', '_csrf_token' => 'forged'])->getStatusCode());
+        self::assertSame(403, $user->post($path, $fields)->getStatusCode());
+        self::assertSame(403, $user->post($path, $fields + ['_csrf_token' => 'forged'])->getStatusCode());
         // A token of another form does not fit.
-        self::assertSame(403, $this->submitWithTokenFrom($user, self::path('ip6', ['action' => 'insert', 'id_nodes' => 1]), 'ip6-insert', $path, ['name' => 'alpha-r9', 'id_nodes' => '3'])->getStatusCode());
+        self::assertSame(403, $this->submitWithTokenFrom($user, self::path('ip6', ['action' => 'insert', 'id_nodes' => 1]), 'ip6-insert', $path, $fields)->getStatusCode());
         self::assertSame($before, $this->state());
-        unset($form, $action);
     }
 
     /** @return iterable<string, array{string, int}> */
