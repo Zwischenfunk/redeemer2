@@ -69,9 +69,11 @@ rewrite-release: release-version-required
 rewrite-release-verify: release-version-required
 	docker/rewrite/release/verify.sh "$(RELEASE_ARCHIVE)" "$$(git rev-parse --verify "$(COMMIT)^{commit}")"
 
-# Proves with synthetic archives that the verification rejects forbidden content (no Docker needed)
+# Proves with synthetic archives that the verification rejects forbidden content, and checks the tag and
+# release-notes helpers of the release workflow (no Docker needed)
 rewrite-release-selftest:
 	docker/rewrite/release/verify-selftest.sh "$(RELEASE_DIR)/verify-selftest"
+	docker/rewrite/release/publish-selftest.sh "$(RELEASE_DIR)/publish-selftest"
 
 # Verifies, unpacks and boots the archive in its own stack under /wien/ (no Composer), checks login and blocked paths, tears down
 rewrite-release-smoke: release-version-required
