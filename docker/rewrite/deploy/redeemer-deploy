@@ -5,6 +5,7 @@
 # Usage: redeemer-deploy install <dir>/redeemer-VERSION.tar.gz [EXPECTED_COMMIT]
 #        redeemer-deploy rollback [RELEASE]
 #        redeemer-deploy status
+#        redeemer-deploy console COMMAND [ARGUMENTS...]
 #
 # Layout below REDEEMER_BASE: releases/<version>-<commit12>/ (one unpacked release each),
 # current -> releases/... (served by nginx/PHP-FPM), previous -> releases/... (target of a rollback).
@@ -17,7 +18,7 @@
 #   REDEEMER_RELOAD        command that reloads PHP-FPM gracefully     (default systemctl reload php8.4-fpm)
 #
 # Exit codes: 0 done (or nothing to do), 1 refused or failed before the switch (the active release is unchanged),
-# 2 usage error, 3 switched, but the PHP-FPM reload failed.
+# 2 usage error, 3 switched, but the PHP-FPM reload failed. console returns the exit code of the command.
 set -euo pipefail
 umask 022
 
@@ -250,6 +251,18 @@ status() {
     done
 }
 
+# Runs `bin/console COMMAND ...` of the active release as the PHP-FPM user with the external configuration only,
+# e.g. for cron jobs. It changes nothing in the layout and takes no lock.
+console() {
+    [ $# -ge 1 ] || usage
+    [ -L "$base/current" ] && [ -f "$base/current/bin/console" ] \
+        || { echo "redeemer-deploy: FAIL: no active release in $base/current" >&2; exit 1; }
+    [ -r "$env_file" ] || { echo "redeemer-deploy: FAIL: cannot read $env_file; run the command with sudo" >&2; exit 1; }
+    read_env_file
+    cd "$base/releases/$(link_target current)"
+    as_runtime "$php" bin/console "$@"
+}
+
 [ $# -ge 1 ] || usage
 command=$1
 shift
@@ -257,5 +270,6 @@ case $command in
     install) install "$@" ;;
     rollback) rollback "$@" ;;
     status) status "$@" ;;
+    console) console "$@" ;;
     *) usage ;;
 esac

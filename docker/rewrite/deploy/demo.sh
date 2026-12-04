@@ -203,6 +203,12 @@ served_by "$release_a"
 login
 served_by "$release_a"
 deploy status
+# CLI and cron jobs run through the installer with the external configuration of the server.
+deploy console about > "$work/out"
+grep -Eq 'Environment +prod' "$work/out" || { cat "$work/out"; fail 'console about does not run in prod'; }
+deploy console debug:container --parameter=kernel.project_dir > "$work/out"
+grep -q "/srv/redeemer/releases/$release_a\b" "$work/out" || { cat "$work/out"; fail 'console does not run the active release'; }
+ok "console runs bin/console of the active release in prod"
 
 step "7. Named rollback to B and back with an install of A (re-uses the unpacked tree)"
 deploy rollback "$release_b"

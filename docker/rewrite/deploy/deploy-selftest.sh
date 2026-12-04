@@ -52,7 +52,9 @@ EOF
     echo 80427 > "$stubs/version"
 }
 
-# Stub PHP CLI: answers the version and module checks from files; `bin/console cache:clear` writes a marker
+# Stub PHP CLI: answers the version and module checks from files; any other `bin/console` command records its
+# directory, arguments and environment in $work/console and exits with its second argument (default 0).
+# `bin/console cache:clear` writes a marker
 # with its directory and environment, so the test sees where the cache was warmed and with which configuration.
 # The warm-up runs with a cleared environment, so the stub reads its switches from files, not variables.
 mkdir -p "$stubs"
@@ -62,6 +64,11 @@ case "\$1" in
     -r) cat "$stubs/version" ;;
     -m) cat "$stubs/modules" ;;
     bin/console)
+        if [ "\$2" != cache:clear ]; then
+            { echo "pwd=\$PWD"; echo "args=\$*"; env | sort; } > "$work/console"
+            echo "console output"
+            exit "\${3:-0}"
+        fi
         [ ! -e "$stubs/fail-warmup" ] || { echo "stub: cache warm-up failed" >&2; exit 1; }
         mkdir -p var/cache/prod
         { echo "pwd=\$PWD"; echo "args=\$*"; env | sort; } > var/cache/prod/warmed ;;
@@ -257,6 +264,20 @@ if [ "$(id -u)" -ne 0 ]; then
     chmod 755 "$server"
 fi
 same 'refused rollbacks keep the links' "$before" "$(state)"
+
+# console runs a bin/console command of the active release with the external configuration (cron jobs, CLI calls).
+run pass 'console runs a command of the active release' console app:mailbox:verify 0 a@example.test
+same 'console prints the command output' 'console output' "$(cat "$work/out")"
+same 'console runs in the active release dir' "pwd=$server/releases/2.0.0-${sha_b:0:12}" "$(grep '^pwd=' "$work/console" 2>/dev/null)"
+same 'console passes the arguments unchanged' 'args=bin/console app:mailbox:verify 0 a@example.test' "$(grep '^args=' "$work/console" 2>/dev/null)"
+same 'console gets the external configuration' 'APP_SECRET=selftest-secret' "$(grep '^APP_SECRET=' "$work/console" 2>/dev/null)"
+same 'console does not get the environment of the caller' '' "$(grep '^STUB_CALLER_ONLY=' "$work/console" 2>/dev/null)"
+run fail 'console returns the exit code of the command' console app:mailbox:verify 7
+same 'console exit code is the one of the command' 7 "$("$deploy" console app:mailbox:verify 7 >/dev/null 2>&1; echo $?)"
+run fail 'refused: console without a command' console
+mv "$server/current" "$server/current.off"
+run fail 'refused: console without an active release' console about
+mv "$server/current.off" "$server/current"
 
 [ "$failures" -eq 0 ] || { echo "deploy-selftest: $failures failure(s)" >&2; exit 1; }
 echo "deploy-selftest: OK"
