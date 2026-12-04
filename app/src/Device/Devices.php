@@ -93,6 +93,7 @@ final readonly class Devices
     /**
      * Moves a main device with its IPv4 address and its bound IPv6 addresses to another node of the actor.
      * The device and its IPv6 addresses stop being NodeMaster, as the target node can have one already.
+     * Each bound IPv6 address must be allowed on the target node (checkIp6Range mode 0), else nothing moves.
      *
      * @param array<string, mixed> $input id_nodes: the target node
      *
@@ -111,6 +112,11 @@ final readonly class Devices
         return $this->write(function () use ($actor, $id, $device, $targetId): array {
             $nodes = $this->access->nodes($actor, $device->nodeId, $targetId);
             $this->access->deviceOn($id, false, $device->nodeId, lock: true);
+            foreach ($this->db->fetchFirstColumn('SELECT ip6 FROM ip6 WHERE id_devices = ? ORDER BY id FOR UPDATE', [$id]) as $address) {
+                if (null !== DeviceRules::rangeError((string) $address, $targetId)) {
+                    throw new Rejected(sprintf('Das Device wurde nicht verschoben: Die IPv6-Adresse %s am Device passt nicht zum Ziel-Node. Bitte die Adresse zuerst löschen oder an den Node hängen.', $address));
+                }
+            }
             $this->db->executeStatement('UPDATE devices SET nodemaster = false, id_nodes = ? WHERE id = ?', [$targetId, $id]);
             $this->db->executeStatement('UPDATE ip6 SET nodemaster = false WHERE id_devices = ?', [$id]);
 

@@ -108,9 +108,10 @@ It uses the Node.js standard library and does not need the database or additiona
 `NodeAccess::managed(…, lock: true)` and then locks the device row (`FOR UPDATE OF d`). A move locks source and target in
 ascending id order and checks both; a foreign node gives 403 and rolls back the whole move. Pool writes (`insertdevice`,
 `insertv642`, `updatev642` with a new address) also take `pg_advisory_xact_lock(642000009)`, because `getnextfreeip`
-picks an address without a lock. `DeviceWriteTest` checks that each write waits on the node lock.
+picks an address without a lock. `DeviceWriteTest` checks that each write waits on the node lock; `DeviceMoveRaceTest` moves the row just before
+the transaction of a move and checks that the move stops with Rejected and changes nothing.
 
-* Tests: `tests/Http/{DeviceOverviewTest,DeviceCrudTest,DeviceMoveTest,AddressTest,V642Test,DeviceWriteTest,DeviceRestoreTest}`
+* Tests: `tests/Http/{DeviceOverviewTest,DeviceCrudTest,DeviceMoveTest,DeviceMoveRaceTest,AddressTest,V642Test,DeviceWriteTest,DeviceRestoreTest}`
   against the stack; the input rules without the stack in suite `device` (`tests/Device/DeviceRulesTest`):
   `docker compose -p redeemer-rewrite -f compose.rewrite.yaml --profile tools run --rm --no-deps tools vendor/bin/phpunit --testsuite device`.
 * The IPv6 form script (EUI-64 and user block proposals, device name for `d-` bindings): `node --test app/tests/Js/devices.test.cjs`.

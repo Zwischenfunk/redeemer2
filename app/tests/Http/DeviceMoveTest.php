@@ -33,6 +33,21 @@ final class DeviceMoveTest extends DeviceTestCase
         self::assertStringContainsString('alpha-r1', self::tableRow($user->get(self::path('devices', ['id_nodes' => 3]))->getContent(), 'ipv6', 'ip6', 2));
     }
 
+    /** PAR-DEV-05-neg (A-15): a bound IPv6 address that checkIp6Range mode 0 forbids on the target stops the whole move. */
+    public function testBoundAddressOutsideTheTargetRangeStopsTheMove(): void
+    {
+        // The user block address of alpha hangs on alpha-r1; on gamma it is not allowed.
+        $this->db()->executeStatement('UPDATE ip6 SET id_devices = 1, id_nodes = NULL WHERE id = 1');
+        $before = $this->state();
+
+        $response = $this->submit($this->loggedIn('testuser'), self::path('devices', ['action' => 'move', 'id_nodes' => 1, 'id' => 1]), 'device-move', ['id_nodes' => '3']);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertStringContainsString('data-status="rejected"', $response->getContent(false));
+        self::assertStringContainsString('Die IPv6-Adresse 2a02:61:1::1 am Device passt nicht zum Ziel-Node', $response->getContent(false));
+        self::assertSame($before, $this->state());
+    }
+
     /** PAR-DEV-05: owner of the source and Tech-C of the target. */
     public function testOwnerAndTechContactRightsAreEnough(): void
     {
