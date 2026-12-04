@@ -50,14 +50,15 @@ bytes that the verification and the smoke test checked; do not rebuild.
 
 ## Commands
 
-| Command | Effect | Exit code |
+| Command | Effect | Result |
 |---|---|---|
-| `make rewrite-release VERSION=x.y.z [COMMIT=<rev>] [RELEASE_DIR=dist]` | Builds `RELEASE_DIR/redeemer-VERSION.tar.gz` and `.sha256` from `COMMIT` (default `HEAD`), then runs the verification against that commit. | 0 = built and verified |
-| `make rewrite-release-verify VERSION=x.y.z [COMMIT=<rev>]` | Verifies an existing archive (see below); `REVISION` must name `COMMIT`. | 0 = acceptable, 1 = rejected |
-| `make rewrite-release-smoke VERSION=x.y.z` | Verifies, unpacks into `RELEASE_DIR/smoke/` and boots the archive in its own stack (see below), then tears it down. | 0 = all checks passed |
-| `make rewrite-release-selftest` | Proves with synthetic archives that the verification rejects each kind of forbidden content. No Docker. | 0 = verifier OK |
+| `make rewrite-release VERSION=x.y.z [COMMIT=<rev>] [RELEASE_DIR=dist]` | Builds `RELEASE_DIR/redeemer-VERSION.tar.gz` and `.sha256` from `COMMIT` (default `HEAD`), then runs the verification against that commit. | exit 0 = built and verified |
+| `make rewrite-release-verify VERSION=x.y.z [COMMIT=<rev>]` | Verifies an existing archive (see below); `REVISION` must name `COMMIT`. | exit 0 = acceptable |
+| `make rewrite-release-smoke VERSION=x.y.z` | Verifies, unpacks into `RELEASE_DIR/smoke/` and boots the archive in its own stack (see below), then tears it down. | exit 0 = all checks passed |
+| `make rewrite-release-selftest` | Proves with synthetic archives that the verification rejects each kind of forbidden content. No Docker. | exit 0 = verifier OK |
 
-`VERSION` is required (`x.y.z` or `x.y.z-suffix`, without `v`); without it make stops with exit code 2.
+Any failed check makes the target fail (make exits 2; the scripts in `docker/rewrite/release/` exit 1).
+`VERSION` is required (`x.y.z` or `x.y.z-suffix`, without `v`).
 The build uses the compose command `REWRITE` (like the other `rewrite-*` targets) for the `composer` container.
 Behind a TLS-inspecting proxy, set `CA_CERT_FILE` to the proxy CA (PEM); the build mounts it for the downloads.
 
