@@ -107,6 +107,8 @@ DEPLOY_DEMO = docker compose -p redeemer-deploy-demo -f compose.rewrite.yaml -f 
 DEPLOY_DEMO_HTTP_PORT ?= 18484
 DEPLOY_DEMO_MAIL_UI_PORT ?= 18485
 
+# Builds a missing demo archive with the normal release target (VERSION = the part of the file name after "redeemer-").
+# An existing archive is kept, so delete it to rebuild from the current commit.
 $(RELEASE_DIR)/redeemer-%.tar.gz:
 	$(MAKE) --no-print-directory rewrite-release VERSION=$*
 
