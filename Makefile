@@ -1,5 +1,6 @@
 .PHONY: rewrite-up rewrite-test rewrite-probe rewrite-down rewrite-lint rewrite-audit rewrite-qa \
-	rewrite-release-version-required rewrite-release rewrite-release-verify rewrite-release-selftest rewrite-release-smoke
+	rewrite-release-version-required rewrite-release rewrite-release-verify rewrite-release-selftest rewrite-release-smoke \
+	rewrite-deploy-selftest rewrite-shellcheck rewrite-deploy-demo
 
 # Isolated rewrite stack, see app/docs/teststack.md
 REWRITE = docker compose -p redeemer-rewrite -f compose.rewrite.yaml
@@ -29,7 +30,8 @@ rewrite-probe: rewrite-up
 rewrite-down:
 	$(REWRITE) --profile tools down --volumes --remove-orphans
 
-# Static checks without the stack: composer validate, PHP/Twig/YAML lint, PHPStan, workflow lint, release script self-tests
+# Static checks without the stack: composer validate, PHP/Twig/YAML lint, PHPStan, workflow lint, shellcheck,
+# release and installer script self-tests
 rewrite-lint:
 	$(REWRITE) build php
 	$(REWRITE) run --rm composer composer install --no-interaction --prefer-dist
@@ -39,7 +41,12 @@ rewrite-lint:
 	$(REWRITE) run --rm --no-deps tools php bin/console lint:yaml config
 	$(REWRITE) run --rm --no-deps tools vendor/bin/phpstan analyse --no-progress --memory-limit=512M
 	docker run --rm -v "$(CURDIR):/repo" -w /repo rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 -color
-	$(MAKE) --no-print-directory rewrite-release-selftest
+	$(MAKE) --no-print-directory rewrite-shellcheck rewrite-release-selftest rewrite-deploy-selftest
+
+# Static analysis of the release and deployment shell scripts (image pinned by digest)
+rewrite-shellcheck:
+	docker run --rm -v "$(CURDIR):/mnt" -w /mnt koalaman/shellcheck@sha256:c9a9cafadb136460fb5a362f6d111427486be1762adb3493d80a56a53c1cc00f \
+		-x docker/rewrite/release/*.sh docker/rewrite/deploy/*.sh docker/rewrite/deploy/redeemer-deploy
 
 # Checks composer.lock against the advisory database (needs the internet, so it runs in the composer container)
 rewrite-audit:
@@ -84,3 +91,27 @@ rewrite-release-selftest:
 rewrite-release-smoke: rewrite-release-version-required
 	REWRITE="$(REWRITE_SMOKE)" REWRITE_HTTP_PORT="$(REWRITE_SMOKE_HTTP_PORT)" REWRITE_MAIL_UI_PORT="$(REWRITE_SMOKE_MAIL_UI_PORT)" \
 		docker/rewrite/release/smoke.sh "$(RELEASE_ARCHIVE)" "$(RELEASE_DIR)/smoke"
+
+# Proves on a simulated server layout (stub PHP, no Docker, no root) that the operator installer refuses broken
+# archives, missing rights and broken configuration before it changes anything, and that it switches and rolls back
+rewrite-deploy-selftest:
+	docker/rewrite/deploy/deploy-selftest.sh "$(RELEASE_DIR)/deploy-selftest"
+
+# Deployment demo, see app/docs/deployment.md: builds two release archives (if missing) and installs them with
+# redeemer-deploy on a simulated target server (PHP-FPM + nginx with the production snippet, DB, LDAP, Mailpit).
+# It checks HTTP after install, corrupt archive, missing rights, switch while serving, re-install and rollback,
+# then tears the stack down. Own compose project and ports, so it never stops another stack.
+DEPLOY_DEMO_VERSION_A ?= 0.0.0-demo.a
+DEPLOY_DEMO_VERSION_B ?= 0.0.0-demo.b
+DEPLOY_DEMO = docker compose -p redeemer-deploy-demo -f compose.rewrite.yaml -f docker/rewrite/deploy/compose.demo.yaml
+DEPLOY_DEMO_HTTP_PORT ?= 18484
+DEPLOY_DEMO_MAIL_UI_PORT ?= 18485
+
+# Builds a missing demo archive with the normal release target (VERSION = the part of the file name after "redeemer-").
+# An existing archive is kept, so delete it to rebuild from the current commit.
+$(RELEASE_DIR)/redeemer-%.tar.gz:
+	$(MAKE) --no-print-directory rewrite-release VERSION=$*
+
+rewrite-deploy-demo: $(RELEASE_DIR)/redeemer-$(DEPLOY_DEMO_VERSION_A).tar.gz $(RELEASE_DIR)/redeemer-$(DEPLOY_DEMO_VERSION_B).tar.gz
+	DEPLOY_DEMO="$(DEPLOY_DEMO)" DEPLOY_DEMO_HTTP_PORT="$(DEPLOY_DEMO_HTTP_PORT)" DEPLOY_DEMO_MAIL_UI_PORT="$(DEPLOY_DEMO_MAIL_UI_PORT)" \
+		docker/rewrite/deploy/demo.sh $^ "$(RELEASE_DIR)/deploy-demo"

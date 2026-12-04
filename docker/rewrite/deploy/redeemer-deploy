@@ -1,0 +1,289 @@
+#!/usr/bin/env bash
+# Installs a Redeemer release archive on the target server and switches back to an earlier release
+# (operator guide: app/docs/deployment.md). Self-contained: copy this one file to the server.
+#
+# Usage: redeemer-deploy install <dir>/redeemer-VERSION.tar.gz [EXPECTED_COMMIT]
+#        redeemer-deploy rollback [RELEASE]
+#        redeemer-deploy status
+#        redeemer-deploy console COMMAND [ARGUMENTS...]
+#
+# Layout below REDEEMER_BASE: releases/<version>-<commit12>/ (one unpacked release each),
+# current -> releases/... (served by nginx/PHP-FPM), previous -> releases/... (target of a rollback).
+#
+# Env (defaults fit the one-time setup of the guide; change them only for tests):
+#   REDEEMER_BASE          base directory                              (default /srv/redeemer)
+#   REDEEMER_ENV_FILE      external configuration, KEY=value lines     (default /etc/redeemer/redeemer.env)
+#   REDEEMER_RUNTIME_USER  user of the PHP-FPM pool; used when run as root (default www-data)
+#   REDEEMER_PHP           PHP 8.4 CLI                                 (default php)
+#   REDEEMER_RELOAD        command that reloads PHP-FPM gracefully     (default systemctl reload php8.4-fpm)
+#
+# Exit codes: 0 done (or nothing to do), 1 refused or failed before the switch (the active release is unchanged),
+# 2 usage error, 3 switched, but the PHP-FPM reload failed. console returns the exit code of the command.
+set -euo pipefail
+umask 022
+
+base=${REDEEMER_BASE:-/srv/redeemer}
+env_file=${REDEEMER_ENV_FILE:-/etc/redeemer/redeemer.env}
+runtime_user=${REDEEMER_RUNTIME_USER:-www-data}
+php=${REDEEMER_PHP:-php}
+reload=${REDEEMER_RELOAD:-systemctl reload php8.4-fpm}
+releases=$base/releases
+version_re='[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?'
+
+say() { echo "redeemer-deploy: $*"; }
+# Stops with exit code 1. install and rollback also say that the active release is unchanged.
+fail() {
+    echo "redeemer-deploy: FAIL: $*" >&2
+    case ${command:-} in
+        install | rollback) echo "redeemer-deploy: nothing was switched; the active release is unchanged." >&2 ;;
+    esac
+    exit 1
+}
+usage() {
+    sed -n 's/^# Usage: /         /p; s/^#        redeemer/         redeemer/p' "$0" >&2
+    exit 2
+}
+
+# Reads the external configuration into env_vars as KEY=value (# and ; comments and blank lines skipped).
+# PHP-FPM gets the same file through systemd (EnvironmentFile), which treats quotes and backslashes specially. So only
+# values that both read the same way are allowed: a plain value without quotes, backslashes and spaces at the
+# ends, or the whole value in single quotes (e.g. JSON); the quotes are removed. Nothing is evaluated by a shell.
+env_vars=()
+read_env_file() {
+    local line key value n=0
+    while IFS= read -r line || [ -n "$line" ]; do
+        n=$((n + 1))
+        [[ $line =~ ^[[:space:]]*$ || $line =~ ^[[:space:]]*[#\;] ]] && continue
+        [[ $line =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || fail "$env_file line $n is not KEY=value"
+        key=${line%%=*}
+        value=${line#*=}
+        if [[ $value == \'* ]]; then
+            [[ $value =~ ^\'[^\']*\'$ ]] || fail "$env_file line $n ($key): a value in single quotes must end with one and contain none"
+            value=${value:1:-1}
+        else
+            [[ $value != *[\"\'\\]* ]] || fail "$env_file line $n ($key): put a value with quotes or backslashes in single quotes"
+            [[ $value != [[:space:]]* && $value != *[[:space:]] ]] || fail "$env_file line $n ($key): spaces at the start or end of a value get lost; remove them"
+        fi
+        env_vars+=("$key=$value")
+    done < "$env_file"
+}
+
+# Prints the value of KEY $1 from the external configuration (last line wins), or nothing.
+env_value() {
+    local line value=
+    for line in "${env_vars[@]}"; do
+        if [[ $line == "$1="* ]]; then value=${line#*=}; fi
+    done
+    printf '%s' "$value"
+}
+
+# True if the PHP-FPM user may write to directory $1. As root, the check runs as that user.
+runtime_writable() {
+    if [ "$(id -u)" -eq 0 ]; then runuser -u "$runtime_user" -- test -w "$1"; else test -w "$1"; fi
+}
+
+# Checks rights, configuration and the PHP CLI before anything changes, then takes the deploy lock.
+preflight() {
+    local key value dir
+    [ -d "$releases" ] || fail "$releases does not exist (see the one-time setup in the guide)"
+    [ -w "$releases" ] && [ -w "$base" ] || fail "no write permission on $base or $releases; run the command with sudo"
+    local link
+    for link in current previous; do
+        [ ! -e "$base/$link" ] || [ -L "$base/$link" ] || fail "$base/$link exists but is not a link (see the one-time setup in the guide)"
+    done
+    [ -r "$env_file" ] || fail "cannot read the configuration $env_file"
+    read_env_file
+    for key in APP_SECRET DATABASE_URL LDAP_URI LDAP_ENCRYPTION LDAP_BASE_DN LDAP_SERVICE_DN LDAP_SERVICE_PASSWORD \
+        MAILER_DSN MAIL_FROM SESSION_COOKIE_PATH SESSION_SAVE_PATH; do
+        [ -n "$(env_value "$key")" ] || fail "$env_file has no value for $key"
+    done
+    # Each release keeps its own cache in releases/<name>/var, so a rollback finds its cache intact.
+    # A shared APP_CACHE_DIR would be overwritten by the warm-up of the next release while the old one still serves.
+    [ -z "$(env_value APP_CACHE_DIR)" ] || fail "remove APP_CACHE_DIR from $env_file; the cache is kept per release"
+    value=$(env_value APP_ENV)
+    [ -z "$value" ] || [ "$value" = prod ] || fail "APP_ENV in $env_file must be prod, not '$value'"
+    value=$(env_value APP_DEBUG)
+    [ -z "$value" ] || [ "$value" = 0 ] || fail "APP_DEBUG in $env_file must be 0, not '$value'"
+    if [ "$(id -u)" -eq 0 ]; then
+        id -u "$runtime_user" >/dev/null 2>&1 || fail "the PHP-FPM user '$runtime_user' does not exist (REDEEMER_RUNTIME_USER)"
+    fi
+    for dir in "$(env_value SESSION_SAVE_PATH)" "$(env_value APP_LOG_DIR)"; do
+        [ -n "$dir" ] || continue
+        [ -d "$dir" ] || fail "the runtime directory $dir does not exist"
+        runtime_writable "$dir" || fail "the PHP-FPM user cannot write to $dir"
+    done
+
+    command -v "$php" >/dev/null 2>&1 || fail "PHP CLI '$php' not found (REDEEMER_PHP)"
+    value=$("$php" -r 'echo PHP_VERSION_ID;' 2>/dev/null) || fail "PHP CLI '$php' does not run"
+    [[ $value =~ ^[0-9]+$ ]] && [ "$value" -ge 80400 ] || fail "PHP CLI '$php' is older than 8.4 ($value)"
+    value=$("$php" -m 2>/dev/null)
+    for key in ctype iconv ldap pdo_pgsql; do
+        grep -qix "$key" <<<"$value" || fail "PHP CLI '$php' has no extension $key"
+    done
+
+    lock
+}
+
+# Runs a command as the PHP-FPM user (when run as root) with only the external configuration as environment.
+as_runtime() {
+    local cmd=(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/nonexistent "${env_vars[@]}" "$@")
+    if [ "$(id -u)" -eq 0 ]; then runuser -u "$runtime_user" -- "${cmd[@]}"; else "${cmd[@]}"; fi
+}
+
+# Points the link $1 (current or previous) at releases/$2 in one rename, so a reader sees either the old or the new target.
+switch_link() {
+    ln -sfn "releases/$2" "$base/.$1.new"
+    mv -T "$base/.$1.new" "$base/$1"
+}
+
+# Prints the release name a link points to, or nothing.
+link_target() { if [ -L "$base/$1" ]; then basename "$(readlink "$base/$1")"; fi; }
+
+# Makes releases/$1 the active release and keeps the release it replaces as previous, then reloads PHP-FPM.
+# nginx resolves current per request ($realpath_root), so new requests go to the new tree at once;
+# requests that already run finish in the old tree. The graceful reload drops the old OPcache entries.
+activate() {
+    local old
+    old=$(link_target current)
+    if [ -n "$old" ] && [ "$old" != "$1" ]; then switch_link previous "$old"; fi
+    switch_link current "$1"
+    say "release $1 is active${old:+ (previous: $old)}"
+    if sh -c "$reload"; then
+        say "PHP-FPM reloaded ($reload)"
+    else
+        echo "redeemer-deploy: WARNING: release $1 is active, but '$reload' failed; run it by hand." >&2
+        exit 3
+    fi
+}
+
+# Checks the downloaded archive before anything is unpacked: checksum file, checksum, one top-level
+# directory, no absolute or parent paths, only plain files and directories, and the required runtime files.
+check_archive() {
+    local archive=$1 top=$2 name dir entries bad required
+    name=$(basename "$archive")
+    dir=$(dirname "$archive")
+    [ -r "$archive" ] || fail "cannot read $archive"
+    [ -r "$archive.sha256" ] || fail "cannot read the checksum file $archive.sha256 (download it next to the archive)"
+    # shellcheck disable=SC2015 # fail exits, so A && B || fail is safe
+    [ "$(wc -l < "$archive.sha256")" -eq 1 ] && grep -Eqx "[0-9a-f]{64}  ${name//./\\.}" "$archive.sha256" \
+        || fail "the checksum file is not exactly one line '<sha256>  $name'"
+    (cd "$dir" && sha256sum --check --strict --quiet "$name.sha256" >/dev/null 2>&1) \
+        || fail "checksum mismatch: the download is damaged or not the published file; download both files again"
+
+    entries=$(tar -tzf "$archive") || fail "the archive is not a readable tar.gz"
+    bad=$(grep -Ev "^${top//./\\.}(/|$)" <<<"$entries" || true)
+    [ -z "$bad" ] || fail "entries outside $top/: $(head -3 <<<"$bad" | tr '\n' ' ')"
+    bad=$(grep -E '(^|/)\.\.(/|$)' <<<"$entries" || true)
+    [ -z "$bad" ] || fail "entries with a '..' path segment: $(head -3 <<<"$bad" | tr '\n' ' ')"
+    # GNU tar shows the entry type as first character: '-' file, 'd' directory; links, devices and FIFOs are refused.
+    bad=$(tar -tvzf "$archive" | grep -Ev '^[-d]' || true)
+    [ -z "$bad" ] || fail "entries that are not plain files or directories: $(head -3 <<<"$bad" | tr '\n' ' ')"
+    for required in REVISION bin/console public/index.php vendor/autoload_runtime.php; do
+        grep -Fqx "$top/$required" <<<"$entries" || fail "the archive has no $required"
+    done
+}
+
+install() {
+    [ $# -ge 1 ] && [ $# -le 2 ] || usage
+    local archive=$1 name version top revision commit release
+    name=$(basename "$archive")
+    [[ $name =~ ^redeemer-($version_re)\.tar\.gz$ ]] || fail "unexpected archive name '$name' (expected redeemer-VERSION.tar.gz)"
+    version=${BASH_REMATCH[1]}
+    top=redeemer-$version
+    if [ $# -eq 2 ] && [[ ! $2 =~ ^[0-9a-f]{40}$ ]]; then fail "EXPECTED_COMMIT '$2' is not a full 40-hex commit id"; fi
+
+    check_archive "$archive" "$top"
+    revision=$(tar -xzOf "$archive" "$top/REVISION")
+    [ "$(sed -n 's/^version=//p' <<<"$revision")" = "$version" ] || fail "REVISION does not name version $version"
+    commit=$(sed -n 's/^commit=//p' <<<"$revision")
+    [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "REVISION commit '$commit' is not a full 40-hex commit id"
+    if [ $# -eq 2 ] && [ "$commit" != "$2" ]; then fail "archive commit $commit is not the expected commit $2"; fi
+    release=$version-${commit:0:12}
+    say "archive OK: version $version, commit $commit"
+
+    preflight
+
+    if [ "$(link_target current)" = "$release" ]; then
+        say "release $release is already active; nothing to do"
+        return 0
+    fi
+    if [ -d "$releases/$release" ]; then
+        say "release $release is already unpacked; using it"
+    else
+        # Unpack beside the releases, then rename: releases/<name> exists only complete.
+        # Until the switch, a failure removes the new directory again (trap).
+        local stage=$releases/.stage-$release
+        cleanup=("$stage" "$releases/$release")
+        rm -rf "$stage"
+        mkdir "$stage"
+        tar --no-same-owner -xzf "$archive" -C "$stage" || fail "cannot unpack $archive"
+        mv -T "$stage/$top" "$releases/$release"
+        rmdir "$stage"
+    fi
+    # The cache is warmed in the final directory, because the compiled container holds absolute paths.
+    mkdir -p "$releases/$release/var"
+    if [ "$(id -u)" -eq 0 ]; then chown -R "$runtime_user" "$releases/$release/var"; fi
+    (cd "$releases/$release" && as_runtime "$php" bin/console cache:clear --env=prod --no-interaction) \
+        || fail "the cache warm-up of $release failed (output above)"
+
+    cleanup=()
+    activate "$release"
+}
+
+# Takes the deploy lock, so two runs never switch at the same time.
+lock() {
+    command -v flock >/dev/null 2>&1 || fail "flock not found (package util-linux)"
+    exec 9>>"$base/.deploy.lock"
+    flock -n 9 || fail "another redeemer-deploy run is active"
+}
+
+rollback() {
+    [ $# -le 1 ] || usage
+    [ -w "$base" ] || fail "no write permission on $base; run the command with sudo"
+    lock
+    local release=${1:-$(link_target previous)}
+    [ -n "$release" ] || fail "there is no previous release; name one (see: redeemer-deploy status)"
+    [[ $release != */* && $release != .* ]] && [ -d "$releases/$release" ] || fail "unknown release '$release' (see: redeemer-deploy status)"
+    [ "$(link_target current)" != "$release" ] || fail "release $release is already active"
+    activate "$release"
+}
+
+# Paths that a failed install removes again (new, not yet active release).
+cleanup=()
+trap 'if [ ${#cleanup[@]} -gt 0 ]; then rm -rf "${cleanup[@]}"; fi' EXIT
+
+# Shows the active and the previous release and all unpacked releases with their commit.
+status() {
+    [ $# -eq 0 ] || usage
+    local dir
+    echo "current:  $(link_target current)"
+    echo "previous: $(link_target previous)"
+    echo "releases in $releases:"
+    for dir in "$releases"/*/; do
+        [ -f "$dir/REVISION" ] || continue
+        echo "  $(basename "$dir")  $(grep '^commit=' "$dir/REVISION")"
+    done
+}
+
+# Runs `bin/console COMMAND ...` of the active release as the PHP-FPM user with the external configuration only,
+# e.g. for cron jobs. It changes nothing in the layout and takes no lock.
+console() {
+    [ $# -ge 1 ] || usage
+    [ -L "$base/current" ] && [ -f "$base/current/bin/console" ] \
+        || fail "no active release in $base/current"
+    [ -r "$env_file" ] || fail "cannot read $env_file; run the command with sudo"
+    read_env_file
+    cd "$base/releases/$(link_target current)"
+    as_runtime "$php" bin/console "$@"
+}
+
+[ $# -ge 1 ] || usage
+command=$1
+shift
+case $command in
+    install) install "$@" ;;
+    rollback) rollback "$@" ;;
+    status) status "$@" ;;
+    console) console "$@" ;;
+    *) usage ;;
+esac

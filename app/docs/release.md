@@ -2,6 +2,7 @@
 
 Applies to issue #10. A release is one file, `redeemer-VERSION.tar.gz`, built from exactly one commit,
 plus `redeemer-VERSION.tar.gz.sha256`. The target server needs neither Composer nor any download.
+Installing it on a server and switching back is in [deployment.md](deployment.md) (#11).
 
 ## Contents
 
@@ -99,21 +100,24 @@ The script `docker/rewrite/release/smoke.sh`:
 
 ## Server requirements
 
+The full one-time setup and the release switch are in [deployment.md](deployment.md). In short:
+
 * PHP 8.4 with PHP-FPM and the extensions of `docker/rewrite/php/Dockerfile`: `ldap`, `pdo_pgsql`, `intl`,
-  `opcache` (plus the default extensions `ctype`, `iconv`, `mbstring`, `json`).
-* nginx with the routing of `docker/rewrite/nginx.conf`: only `public/` is the HTTP tree, `/wien/` goes to
-  `public/index.php`.
-* Configuration only through environment variables (see `teststack.md`); the archive has no settings file.
-  Set `APP_CACHE_DIR` (and optionally `APP_LOG_DIR`) to a writable directory, then the release tree can stay read-only.
-* After unpacking: `php bin/console cache:clear --env=prod` with the production environment.
-* No Composer, no network access for the installation.
+  `opcache` (plus the default extensions `ctype`, `iconv`, `mbstring`, `json`), for PHP-FPM and the PHP CLI.
+* nginx with the snippet `docker/rewrite/deploy/nginx-redeemer.conf`: only `public/` of the active release is the
+  HTTP tree, `/wien/` goes to `public/index.php`, PHP gets the resolved release path (`$realpath_root`).
+* Configuration only through environment variables (see `teststack.md`) in an external file; the archive has no
+  settings file. On a server, do not set `APP_CACHE_DIR`: `redeemer-deploy` warms the cache of each release in
+  its own `var/`, so the previous release stays ready for a rollback (the smoke test above uses `APP_CACHE_DIR`
+  only because it serves the tree read-only).
+* No Composer, no network access for the installation: `sudo redeemer-deploy install redeemer-VERSION.tar.gz COMMIT`.
 
 ## Publishing (GitHub Actions)
 
 The workflow `.github/workflows/rewrite-release.yml` ("Rewrite Release") publishes a GitHub release with
 `redeemer-VERSION.tar.gz` and `redeemer-VERSION.tar.gz.sha256`. Only the push of a tag `v*` starts it.
 Pull requests and branch pushes never start it, so they never publish. The workflow builds and checks;
-it never deploys to or activates a server.
+it never deploys to or activates a server. An operator installs a published release by hand (deployment.md).
 
 ### Cut a release
 
