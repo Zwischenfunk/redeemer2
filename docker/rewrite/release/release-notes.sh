@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Writes the GitHub release notes of a release to stdout (used by .github/workflows/rewrite-release.yml).
-# The lists of excluded matrix rows and of open operator points come from the parity matrix, so the notes
-# always show its current state: section 6 (rows PAR-EXCL-*) and the section 9 points with "Blocker: Ja".
+# The lists of excluded matrix rows and of open points come from the status lists of section 7.6 of the parity
+# matrix, so the notes always show its current state. The IDs and blockers must agree with the tables of
+# sections 6 (PAR-EXCL-*) and 9 (O-*, "Blocker: Ja").
 #
 # Usage: release-notes.sh VERSION COMMIT SHA256 RUN_URL [PARITAET_MD]   (default: app/docs/paritaet.md)
 # Exit code 1 for a malformed argument or when the matrix gives no rows.
@@ -21,23 +22,54 @@ matrix=${5:-app/docs/paritaet.md}
 [[ $run_url =~ ^https://[^[:space:]]+$ ]] || fail "RUN_URL '$run_url' is not an https URL"
 [ -f "$matrix" ] || fail "parity matrix not found: $matrix"
 
-# Prints "- **ID** TEXT" for the table rows of the section that starts with "## $1." and whose first cell
+# Prints the first cell of the table rows of the section that starts with "## $1." and whose first cell
 # matches $2; with $3 = 1 only rows whose last cell is "Ja" (blocker).
-rows() {
-    awk -F'|' -v section="## $1." -v id="$2" -v blockers="$3" -v mark="$4" '
+table_ids() {
+    awk -F'|' -v section="## $1." -v id="$2" -v blockers="$3" '
         # trim removes the spaces around a table cell.
         function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
         index($0, "## ") == 1 { inside = (index($0, section) == 1) }
-        inside && /^\|/ && trim($2) ~ id {
-            if (blockers && trim($(NF - 1)) != "Ja") next
-            printf "- **%s**%s %s\n", trim($2), mark, trim($3)
-        }' "$matrix"
+        inside && /^\|/ && trim($2) ~ id && (!blockers || trim($(NF - 1)) == "Ja") { print trim($2) }
+        ' "$matrix"
 }
 
-excluded=$(rows 6 '^PAR-EXCL-[0-9]+$' 0 '')
-open=$(rows 9 '^O-[0-9]+$' 1 ' (open, not passed)')
-[ -n "$excluded" ] || fail "no PAR-EXCL rows in section 6 of $matrix"
-[ -n "$open" ] || fail "no blocker rows in section 9 of $matrix"
+# Prints the list items of section 7.6 that follow the line starting with $1, up to the next paragraph
+# that is not a list; a wrapped item becomes one line.
+status_items() {
+    awk -v lead="$1" '
+        index($0, "#") == 1 { inside = (index($0, "### 7.6 ") == 1); listing = 0; next }
+        !inside { next }
+        index($0, lead) == 1 { listing = 1; next }
+        !listing { next }
+        /^- / { if (item != "") print item; item = $0; next }
+        /^  +[^ ]/ && item != "" { sub(/^ +/, " "); item = item $0; next }
+        /^$/ { next }
+        { listing = 0 }
+        END { if (item != "") print item }
+        ' "$matrix"
+}
+
+# Fails unless the ID lists $2 and $3 (one ID per line) are equal; $1 names the lists.
+same_ids() {
+    [ "$(sort <<<"$2")" = "$(sort <<<"$3")" ] || fail "$1 differ: '$(tr '\n' ' ' <<<"$2")' vs '$(tr '\n' ' ' <<<"$3")'"
+}
+
+excluded_items=$(status_items "Excluded from the rewrite")
+open_items=$(status_items "Open operator points")
+[ -n "$excluded_items" ] || fail "no excluded rows in section 7.6 of $matrix"
+[ -n "$open_items" ] || fail "no open operator points in section 7.6 of $matrix"
+
+# Section 7.6 must name exactly the rows of the tables in sections 6 and 9, with the same blockers.
+same_ids "excluded rows of 6 and 7.6" "$(table_ids 6 '^PAR-EXCL-[0-9]+$' 0)" \
+    "$(sed -nE 's/^- (PAR-EXCL-[0-9]+):.*/\1/p' <<<"$excluded_items")"
+same_ids "operator points of 9 and 7.6" "$(table_ids 9 '^O-[0-9]+$' 0)" \
+    "$(sed -nE 's/^- (O-[0-9]+)( \(blocker\))?:.*/\1/p' <<<"$open_items")"
+same_ids "blockers of 9 and 7.6" "$(table_ids 9 '^O-[0-9]+$' 1)" \
+    "$(sed -nE 's/^- (O-[0-9]+) \(blocker\):.*/\1/p' <<<"$open_items")"
+
+excluded=$(sed -E 's/^- (PAR-EXCL-[0-9]+):/- **\1**:/' <<<"$excluded_items")
+open=$(sed -E -e 's/^- (O-[0-9]+) \(blocker\):/- **\1** (blocker; open, not passed):/' \
+    -e 't' -e 's/^- (O-[0-9]+):/- **\1** (open, not passed):/' -e 't' -e 's/^- /- (open, not passed) /' <<<"$open_items")
 
 archive=redeemer-$version.tar.gz
 cat <<EOF
@@ -59,14 +91,14 @@ Installation and server requirements: \`app/docs/release.md\`.
 
 ## Excluded matrix rows (not part of the rewrite)
 
-See \`app/docs/paritaet.md\`, section 6.
+See \`app/docs/paritaet.md\`, sections 6 and 7.6.
 
 $excluded
 
 ## Open operator points
 
-These points block the cutover and are **open, not passed**. This release does not prove them.
-See \`app/docs/paritaet.md\`, section 9.
+All points below are **open, not passed**; this release does not prove them. A blocker must be answered
+before the production cutover. See \`app/docs/paritaet.md\`, sections 7.6 and 9.
 
 $open
 EOF

@@ -81,9 +81,13 @@ expect_in_notes "redeemer-1.2.3.tar.gz.sha256"
 expect_line "Commit.*\`$commit\`"
 expect_line "SHA-256.*\`$sha\`"
 expect_in_notes "$run"
-for id in PAR-EXCL-01 PAR-EXCL-02 PAR-EXCL-03; do expect_line "^- \*\*$id\*\*"; done
-for id in O-1 O-2 O-3 O-5 O-8 O-10; do expect_line "^- \*\*$id\*\* \(open, not passed\)"; done
-for id in O-4 O-6 O-7 O-9 O-11 O-12 O-13; do expect_not_listed "$id"; done
+for id in PAR-EXCL-01 PAR-EXCL-02 PAR-EXCL-03; do expect_line "^- \*\*$id\*\*: [^ ]"; done
+for id in O-1 O-2 O-3 O-5 O-8 O-10; do expect_line "^- \*\*$id\*\* \(blocker; open, not passed\): [^ ]"; done
+for id in O-4 O-6 O-7 O-9 O-11 O-12 O-13; do expect_line "^- \*\*$id\*\* \(open, not passed\): [^ ]"; done
+expect_line "^- \(open, not passed\) No rate limit on the password reset"
+# A wrapped list item of the matrix stays one line in the notes.
+expect_line "^- \*\*O-8\*\* .*smokeping6.*update_lastseen"
+expect_not_listed "PAR-EXCL-04"
 expect_line "sha256sum -c redeemer-1.2.3\.tar\.gz\.sha256"
 
 # Expects release-notes.sh to fail for the arguments "$@" (after the description $1).
@@ -98,8 +102,13 @@ expect_notes_rejected "short commit" 1.2.3 0123456 "$sha" "$run" "$root/app/docs
 expect_notes_rejected "bad sha256" 1.2.3 "$commit" abc "$run" "$root/app/docs/paritaet.md"
 expect_notes_rejected "run URL not https" 1.2.3 "$commit" "$sha" "http://example.org/run" "$root/app/docs/paritaet.md"
 expect_notes_rejected "missing matrix file" 1.2.3 "$commit" "$sha" "$run" "$work/none.md"
-printf '# Matrix\n\n## 6. Ausnahmen\n\nnothing\n\n## 9. Offene Punkte\n\nnothing\n' > "$work/empty.md"
-expect_notes_rejected "matrix without rows" 1.2.3 "$commit" "$sha" "$run" "$work/empty.md"
+printf '# Matrix\n\n### 7.6 Acceptance in #10\n\nnothing\n\n## 8. Next\n' > "$work/empty.md"
+expect_notes_rejected "matrix without 7.6 lists" 1.2.3 "$commit" "$sha" "$run" "$work/empty.md"
+# The blocker marks of 7.6 must agree with the "Blocker" column of section 9.
+sed 's/^- O-10 (blocker):/- O-10:/' "$root/app/docs/paritaet.md" > "$work/unmarked.md"
+expect_notes_rejected "7.6 misses a blocker of section 9" 1.2.3 "$commit" "$sha" "$run" "$work/unmarked.md"
+sed 's/^- O-4:/- O-4 (blocker):/' "$root/app/docs/paritaet.md" > "$work/extra.md"
+expect_notes_rejected "7.6 marks a non-blocker as blocker" 1.2.3 "$commit" "$sha" "$run" "$work/extra.md"
 
 if [ "$failures" -ne 0 ]; then
     echo "publish-selftest: $failures check(s) failed" >&2

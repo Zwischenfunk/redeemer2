@@ -141,9 +141,10 @@ on GitHub Actions; `smoke` and `publish` use those bytes (artifact) and compare 
 ### Release notes
 
 `docker/rewrite/release/release-notes.sh VERSION COMMIT SHA256 RUN_URL` writes the notes: version, the full
-40-hex commit, the SHA-256 of the archive, the link to the workflow run, the excluded matrix rows
-(`paritaet.md` section 6, `PAR-EXCL-*`) and the operator points of `paritaet.md` section 9 with
-"Blocker: Ja", each marked "open, not passed". It reads the current `paritaet.md`, so the notes follow the matrix.
+40-hex commit, the SHA-256 of the archive, the link to the workflow run, and the status lists of `paritaet.md`
+section 7.6: the excluded matrix rows (`PAR-EXCL-*`) and all open points (`O-*` and further open items), each
+marked "open, not passed" and the blockers marked "blocker". It reads the current `paritaet.md` and fails if
+the IDs or blockers of 7.6 differ from the tables in sections 6 and 9, so the notes follow the matrix.
 Try it locally:
 
 ```
