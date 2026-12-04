@@ -31,9 +31,12 @@ releases=$base/releases
 version_re='[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?'
 
 say() { echo "redeemer-deploy: $*"; }
+# Stops with exit code 1. install and rollback also say that the active release is unchanged.
 fail() {
     echo "redeemer-deploy: FAIL: $*" >&2
-    echo "redeemer-deploy: nothing was switched; the active release is unchanged." >&2
+    case ${command:-} in
+        install | rollback) echo "redeemer-deploy: nothing was switched; the active release is unchanged." >&2 ;;
+    esac
     exit 1
 }
 usage() {
@@ -50,7 +53,7 @@ read_env_file() {
     local line key value n=0
     while IFS= read -r line || [ -n "$line" ]; do
         n=$((n + 1))
-        [[ -z $line || $line =~ ^[[:space:]]*[#\;] ]] && continue
+        [[ $line =~ ^[[:space:]]*$ || $line =~ ^[[:space:]]*[#\;] ]] && continue
         [[ $line =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || fail "$env_file line $n is not KEY=value"
         key=${line%%=*}
         value=${line#*=}
@@ -156,7 +159,7 @@ activate() {
 # Checks the downloaded archive before anything is unpacked: checksum file, checksum, one top-level
 # directory, no absolute or parent paths, only plain files and directories, and the required runtime files.
 check_archive() {
-    local archive=$1 top=$2 name dir entries bad
+    local archive=$1 top=$2 name dir entries bad required
     name=$(basename "$archive")
     dir=$(dirname "$archive")
     [ -r "$archive" ] || fail "cannot read $archive"
@@ -168,7 +171,7 @@ check_archive() {
         || fail "checksum mismatch: the download is damaged or not the published file; download both files again"
 
     entries=$(tar -tzf "$archive") || fail "the archive is not a readable tar.gz"
-    bad=$(grep -Ev "^$top(/|$)" <<<"$entries" || true)
+    bad=$(grep -Ev "^${top//./\\.}(/|$)" <<<"$entries" || true)
     [ -z "$bad" ] || fail "entries outside $top/: $(head -3 <<<"$bad" | tr '\n' ' ')"
     bad=$(grep -E '(^|/)\.\.(/|$)' <<<"$entries" || true)
     [ -z "$bad" ] || fail "entries with a '..' path segment: $(head -3 <<<"$bad" | tr '\n' ' ')"
@@ -267,8 +270,8 @@ status() {
 console() {
     [ $# -ge 1 ] || usage
     [ -L "$base/current" ] && [ -f "$base/current/bin/console" ] \
-        || { echo "redeemer-deploy: FAIL: no active release in $base/current" >&2; exit 1; }
-    [ -r "$env_file" ] || { echo "redeemer-deploy: FAIL: cannot read $env_file; run the command with sudo" >&2; exit 1; }
+        || fail "no active release in $base/current"
+    [ -r "$env_file" ] || fail "cannot read $env_file; run the command with sudo"
     read_env_file
     cd "$base/releases/$(link_target current)"
     as_runtime "$php" bin/console "$@"

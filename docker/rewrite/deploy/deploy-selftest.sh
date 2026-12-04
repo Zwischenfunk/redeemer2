@@ -188,6 +188,10 @@ refused 'symlink' 'ln -s /etc/passwd public/passwd' ':'
 refused 'hard link' 'ln LICENSE public/LICENSE' ':'
 refused 'fifo' 'mkfifo public/pipe' ':'
 refused 'second top-level dir' ':' "mkdir -p x/other && touch x/other/f && gunzip -c $top2.tar.gz > t.tar && tar -C x -rf t.tar other && gzip -c t.tar > $top2.tar.gz && rm -r t.tar x && sha256sum $top2.tar.gz > $top2.tar.gz.sha256"
+# The dots of the version are literal: a sibling tree whose name differs only there is outside the top dir.
+refused 'tree whose name matches the version with other characters' ':' "mkdir -p x/redeemer-2x0x0 && touch x/redeemer-2x0x0/f && gunzip -c $top2.tar.gz > t.tar && tar -C x -rf t.tar redeemer-2x0x0 && gzip -c t.tar > $top2.tar.gz && rm -r t.tar x && sha256sum $top2.tar.gz > $top2.tar.gz.sha256"
+same 'the sibling tree is refused by the archive check' 1 "$(grep -c 'FAIL: entries outside redeemer-2.0.0/' "$work/out")"
+same 'an install refusal says that nothing was switched' 1 "$(grep -c 'nothing was switched; the active release is unchanged' "$work/out")"
 refused 'parent path segment' ':' "mkdir -p x/$top2 && touch x/evil && gunzip -c $top2.tar.gz > t.tar && tar -P -C x -rf t.tar $top2/../evil && gzip -c t.tar > $top2.tar.gz && rm -r t.tar x && sha256sum $top2.tar.gz > $top2.tar.gz.sha256"
 refused 'absolute path' ':' "mkdir -p x && touch x/abs && gunzip -c $top2.tar.gz > t.tar && tar -P -rf t.tar $work/dl/x/abs && gzip -c t.tar > $top2.tar.gz && rm -r t.tar x && sha256sum $top2.tar.gz > $top2.tar.gz.sha256"
 refused 'missing REVISION' 'rm REVISION' ':'
@@ -285,9 +289,24 @@ same 'console does not get the environment of the caller' '' "$(grep '^STUB_CALL
 run fail 'console returns the exit code of the command' console app:mailbox:verify 7
 same 'console exit code is the one of the command' 7 "$("$deploy" console app:mailbox:verify 7 >/dev/null 2>&1; echo $?)"
 run fail 'refused: console without a command' console
+# systemd ignores lines with only spaces; the installer must read the file the same way.
+cp "$envfile" "$work/env.saved"
+printf '   \n\t\n' >> "$envfile"
+run pass 'env lines with only spaces are skipped' console about
+echo 'BROKEN' >> "$envfile"
+run fail 'refused: console with a broken env file' console about
+same 'console refusal has one FAIL line and no switch note' '1 0' \
+    "$(grep -c FAIL "$work/out") $(grep -c 'nothing was switched' "$work/out")"
+cp "$work/env.saved" "$envfile"
 mv "$server/current" "$server/current.off"
 run fail 'refused: console without an active release' console about
 mv "$server/current.off" "$server/current"
+
+# The installer is self-contained, so it has its own copy of the version pattern of the release build.
+# shellcheck source=docker/rewrite/release/lib.sh
+source "$here/../release/lib.sh"
+same 'version pattern equals RELEASE_VERSION_RE of release/lib.sh' "$RELEASE_VERSION_RE" \
+    "$(sed -n "s/^version_re='\(.*\)'$/\1/p" "$deploy")"
 
 [ "$failures" -eq 0 ] || { echo "deploy-selftest: $failures failure(s)" >&2; exit 1; }
 echo "deploy-selftest: OK"
