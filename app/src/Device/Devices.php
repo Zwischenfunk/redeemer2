@@ -39,6 +39,7 @@ final readonly class Devices
     public function create(Actor $actor, int $nodeId, array $input): void
     {
         $values = DeviceRules::device($input);
+        // Locks the node, checks the rights and writes in one transaction.
         $this->write(function () use ($actor, $nodeId, $values): void {
             $this->access->nodes($actor, $nodeId);
             $this->db->executeQuery('SELECT pg_advisory_xact_lock(?)', [self::POOL_LOCK]);
@@ -60,6 +61,7 @@ final readonly class Devices
     public function update(Actor $actor, int $id, array $input): void
     {
         $values = DeviceRules::device($input);
+        // Locks the node, checks the rights and writes in one transaction.
         $this->write(function () use ($actor, $id, $values, $input): void {
             $this->access->device($actor, $id, false, lock: true);
             $this->db->executeStatement('SELECT updatedevice(?, ?, ?, ?, ?, ?, ?, ?)', [
@@ -78,6 +80,7 @@ final readonly class Devices
      */
     public function delete(Actor $actor, int $id): Device
     {
+        // Locks the node, checks the rights and writes in one transaction.
         return $this->write(function () use ($actor, $id): Device {
             [$device] = $this->access->device($actor, $id, false, lock: true);
             $this->db->executeStatement('UPDATE ip6 SET id_devices = NULL, id_nodes = ? WHERE id_devices = ?', [$device->nodeId, $id]);
@@ -104,6 +107,7 @@ final readonly class Devices
         [$device] = $this->access->device($actor, $id, false);
         $targetId = self::target($input, $device->nodeId);
 
+        // Locks the node, checks the rights and writes in one transaction.
         return $this->write(function () use ($actor, $id, $device, $targetId): array {
             $nodes = $this->access->nodes($actor, $device->nodeId, $targetId);
             $this->access->device($actor, $id, false, lock: true);
@@ -126,6 +130,7 @@ final readonly class Devices
     public function createV642(Actor $actor, int $nodeId, array $input): void
     {
         $values = self::v642($input);
+        // Locks the node, checks the rights and writes in one transaction.
         $this->write(function () use ($actor, $nodeId, $values): void {
             $this->access->nodes($actor, $nodeId);
             if (!$this->mayAddV642($actor, $nodeId)) {
@@ -167,6 +172,7 @@ final readonly class Devices
     {
         $values = self::v642($input);
 
+        // Locks the node, checks the rights and writes in one transaction.
         return $this->write(function () use ($actor, $id, $values, $input): int {
             [$device] = $this->access->device($actor, $id, true, lock: true);
             if ($values['id_ips'] !== $device->ipsId) {
@@ -195,6 +201,7 @@ final readonly class Devices
      */
     public function deleteV642(Actor $actor, int $id): Device
     {
+        // Locks the node, checks the rights and writes in one transaction.
         return $this->write(function () use ($actor, $id): Device {
             [$device] = $this->access->device($actor, $id, true, lock: true);
             $this->db->executeStatement('SELECT deletev642(?)', [$id]);

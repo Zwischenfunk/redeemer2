@@ -34,6 +34,7 @@ final readonly class Addresses
      */
     public function create(Actor $actor, int $nodeId, array $input): void
     {
+        // Locks the node, checks the rights and writes in one transaction.
         $this->write(function () use ($actor, $nodeId, $input): void {
             $this->access->nodes($actor, $nodeId);
             [$what, $thisId, $values] = $this->validated($nodeId, null, $input);
@@ -61,6 +62,7 @@ final readonly class Addresses
      */
     public function update(Actor $actor, int $id, array $input): void
     {
+        // Locks the node, checks the rights and writes in one transaction.
         $this->write(function () use ($actor, $id, $input): void {
             [$address] = $this->editable($actor, $id, lock: true);
             $posted = DeviceRules::text($input, 'ip6');
@@ -85,6 +87,7 @@ final readonly class Addresses
      */
     public function delete(Actor $actor, int $id): Address
     {
+        // Locks the node, checks the rights and writes in one transaction.
         return $this->write(function () use ($actor, $id): Address {
             [$address] = $this->editable($actor, $id, lock: true);
             $this->db->executeStatement('SELECT deleteip6(?)', [$id]);
@@ -110,6 +113,7 @@ final readonly class Addresses
         [$address] = $this->editable($actor, $id);
         $targetId = Devices::target($input, $address->nodeId);
 
+        // Locks the node, checks the rights and writes in one transaction.
         return $this->write(function () use ($actor, $id, $address, $targetId): array {
             $nodes = $this->access->nodes($actor, $address->nodeId, $targetId);
             $this->editable($actor, $id, lock: true);

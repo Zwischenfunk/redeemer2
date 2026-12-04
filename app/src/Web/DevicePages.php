@@ -96,6 +96,7 @@ final readonly class DevicePages
         [$device, $node] = 'insert' === $action
             ? [null, $this->nodes->managed($actor, $this->id($request, 'id_nodes'))]
             : $this->access->device($actor, $this->id($request, 'id'), false);
+        // Renders the form with the given values and the errors of a rejected post.
         $render = fn (array $values, ?Rejected $rejected = null): Response => $this->form('device', $node, $device, $values, $rejected);
         if (!$request->isMethod('POST')) {
             $this->assertMethod($request, ['GET', 'HEAD']);
@@ -119,6 +120,7 @@ final readonly class DevicePages
         [$address, $node] = 'insert' === $action
             ? [null, $this->nodes->managed($actor, $this->id($request, 'id_nodes'))]
             : $this->addresses->editable($actor, $this->id($request, 'id'));
+        // Renders the form with the given values and the errors of a rejected post.
         $render = fn (array $values, ?Rejected $rejected = null): Response => $this->form('ip6', $node, $address, $values, $rejected, [
             'devices' => $this->queries->mainDevices($node->id) + (null === $address?->deviceId ? [] : [$address->deviceId => (string) $address->name]),
         ]);
@@ -149,6 +151,7 @@ final readonly class DevicePages
         if (null === $device && !$this->devices->mayAddV642($actor, $node->id)) {
             throw new Rejected('Dieser Node hat bereits die maximale Anzahl an v642-Adresse angelegt.');
         }
+        // Renders the form with the given values and the errors of a rejected post.
         $render = fn (array $values, ?Rejected $rejected = null): Response => $this->form('v642', $node, $device, $values, $rejected, [
             'current' => null === $device?->ipsId ? [] : [$device->ipsId => (string) $device->ip],
             'free' => $this->queries->freeV642(),
@@ -207,6 +210,7 @@ final readonly class DevicePages
         if ($subject instanceof Address && !DeviceRules::movable($subject->ip6)) {
             throw new Rejected('Adressen aus dem Userblock eines Nodes bleiben auf diesem Node.');
         }
+        // Renders the move form with the chosen target and the errors.
         $render = fn (?string $target, ?Rejected $rejected = null): Response => $this->page('device/move.html.twig', [
             'kind' => $kind, 'subject' => $subject, 'node' => $node, 'targets' => $this->queries->managedNodes($actor->effectiveId),
             'target' => $target ?? (string) $node->id, 'errors' => $rejected->errors ?? [], 'message' => $rejected?->getMessage(),
