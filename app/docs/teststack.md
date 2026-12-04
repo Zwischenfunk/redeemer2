@@ -113,6 +113,11 @@ Vertrag, Codes und Abweichungen vom Original: `paritaet.md` Abschnitt 7.4.
 * Der Stack hat keinen Egress (`NoEgressTest`), DNS schlägt sofort fehl. Zusätzlich verweigert `PublicNetworkGuard` Loopback-,
   private und andere nicht öffentliche Ziele, bevor ein Socket entsteht. Es gibt keinen Schalter, der das für Tests aufhebt;
   `StreamSmtpConnectorTest` startet einen Loopback-Listener und prüft, dass nie eine Verbindung eintrifft.
+* DNS does not leave the stack: Docker's embedded DNS server (`127.0.0.11`) does not forward questions from containers on
+  the `internal` network `stack` (checked with Docker Engine 29.1.3). `NoEgressTest` pins this for `dns_get_record()` and for
+  the lookup path of the probe (`NetDnsLookup`); with an engine that forwards, the stack probe fails.
+* `NetDnsLookupTest` runs the DNS library against a DNS server on `127.0.0.1` (`tests/Mailbox/Support/loopback-dns-server.php`,
+  a child process that answers from a fixed zone and never forwards). It is the only network use of the `mailbox` suite.
 * Protokoll, Cache-Reihenfolge, Fristen und Fehlerfälle laufen gegen Skript-Fakes (`tests/Mailbox/Support`) hinter den Schnittstellen
   `SmtpConnector`, `MxResolver`, `VerifyCache`, `ShortTermState` und `Psr\Clock\ClockInterface`. Der echte Verbindungsweg zu
   öffentlichen Mailservern ist deshalb nicht testbar; er läuft zum ersten Mal beim Cutover (O-5).
@@ -151,6 +156,8 @@ Der Lauf speichert eine Zeile in `verify`. Ein zweiter Lauf liefert sie als Cach
 Im Browser (`http://127.0.0.1:18480/wien/`, Login siehe oben) füllt `assets/mailbox-status.js` jedes `data-mail-status`-Element auf
 Startseite, Profil und Suche; im Stack zeigt jede ungeprüfte Adresse „kein MX-Eintrag“. Auch das schreibt `verify` (die abgelaufene
 Seed-Zeile von `testuser@example.test` wird überschrieben): nach solchen Versuchen `make rewrite-down`, sonst bricht `SeedDigestTest`.
+Every browser answer carries the header `Mailbox-Status-Contract: 2` (status contract version, `paritaet.md` section 7.4);
+`app:mailbox:verify --help` names the same version.
 
 ## Mutierende Tests (#6, #7, #8)
 

@@ -371,35 +371,45 @@ beyond it or differs (A-8 to A-12). Commands and a demo are in [teststack.md](te
   `formatvalidation` is a boolean, because the legacy script compares the codes as strings. Any logged-in member may ask
   about any address, as before; impersonation does not matter here. The status is display only: saving a profile never
   probes the address and does not depend on a result (`MemberProfileTest`).
+- **Contract version:** The status contract of this section (fields, codes, wait windows, error answers and the CLI line) is
+  version **2**. Version 1 is the legacy `verifymail.php` of the reference state (MAIL-01..06); version 2 adds the deviations
+  A-8 to A-12. The JSON keeps exactly the six legacy keys, because the script and possible CLI callers compare the field set.
+  So the version is not a JSON field: the browser endpoint sends it in the header `Mailbox-Status-Contract: 2` on every answer
+  (errors too), and `app:mailbox:verify --help` names it. The value is `MailboxStatus::CONTRACT_VERSION`. A change of a
+  field, a code, a wait window or an error answer needs a new version.
 - **Codes (MAIL-02):** The server produces `000` (format), `001` (check running), `250`, the reply codes of the remote server,
   `498` (greylist wait, text `Greylist-Wartezeit: <N>sek`, `ca` `"0"`), `499` (the reply text says that the mailbox does not
   exist), `994` (no MX record and the domain does not resolve, or a null MX), `996` (no usable address: not resolvable or
   refused by the guard), `998` (every connection attempt failed) and `999` (the dialogue broke off or the peer did not speak
   SMTP; text `failed: <line>`). As in the legacy PHP, nothing produces `002`, `995` and `997`; the script still maps them
-  (row MAIL-02). Symbol, colour class and German label per code are in `assets/mailbox-status.js` and pinned by its test.
+  (row MAIL-02). The own codes and the rule for server reply codes are in `App\Mailbox\ResultCode`. Symbol, colour class
+  and German label per code are in `assets/mailbox-status.js` and pinned by its test.
 - **Caches (MAIL-03):** Order: format, greylist wait of the session, short-term result or "running" marker of the session,
-  database row, probe. Windows: 5 min for a result, 92 s for the marker (a probe has a hard limit of 30 s after the DNS
-  lookup, the marker outlives it, as before), 15 min for the greylist wait and 30 days for a `verify` row
+  database row, probe. Windows (contract version 2): 5 min for a result, 92 s for the marker (a probe, DNS included, has a
+  hard limit of 45 s from its start, so the marker outlives it, as before), 15 min for the greylist wait and 30 days for a `verify` row
   (`MailboxChecker::CACHE_DAYS`; the database clock measures the age). A greylist answer (450, 451, 452, 454 or the text
   "greylist") says nothing about the mailbox and is not stored; every other answer is stored. The key is `md5(address)` of
   the exact validated text, table and columns are unchanged, and the write is one `INSERT … ON CONFLICT (hash) DO UPDATE`.
   Rows without time or code count as missing. The short-term memory is the session attribute `mailbox_status` (plain arrays,
   at most 200 entries per list). The session is released before the probe (as `session_write_close()` before) and opened
-  again to store the result, so a probe of up to 30 s does not block the other requests of the member (`SessionLockTest`).
+  again to store the result, so a probe of up to 45 s does not block the other requests of the member (`SessionLockTest`).
 - **SMTP probe (MAIL-04, A-10):** It sends `HELO`, `MAIL FROM`, `RCPT TO`, `RSET` and `QUIT` and never `DATA`, `VRFY`, `AUTH` or
   `STARTTLS`; a test pins every command that is written. The flow is the legacy one: MX by preference (A/AAAA when there is no
   MX), port 25 then 587, the catch-all probe `inval-email.test-verify@<domain>` (skipped after 421 or 550 on the first
   `MAIL FROM`), then the address itself. `MAIL FROM` and the `HELO` name come from `MAIL_FROM` (the domain of that address is
   the `HELO` name, so it must be an address on a domain with working DNS) and never from a request. The code resolves DNS
-  itself and connects to the validated IP literal, never to a host name.
+  itself (`NetDnsLookup`, through the resolvers of `/etc/resolv.conf`) and connects to the validated IP literal, never to a
+  host name.
 - **Guard and caps (A-10):** The target of a probe is chosen by whoever controls the DNS zone of the address, and every member
   may ask about any address. Without a guard an MX record would turn the endpoint into a scanner for the internal network.
   `PublicNetworkGuard` therefore allows global unicast addresses only: the deny list is in the class (IANA special-purpose
   blocks; IPv4-mapped, NAT64, 6to4 and Teredo addresses are refused as a whole), text that is not a canonical IP literal is
   refused, and every doubt is a refusal. The guard runs in the resolver and again in `StreamSmtpConnector` right before the
   connect. No setting allows private or loopback targets, and no test connects to a real mail server. The caps keep one probe
-  small: 5 MX hosts, 2 addresses per host (IPv4 first), 6 connects, 5 s per connect, 10 s per reply, 30 s for connects and
-  dialogue together (the DNS lookups before do not count), 510 octets per line, 32 lines per reply, 16 KiB per session. Texts
+  small: 5 MX hosts, 2 addresses per host (IPv4 first), 6 connects, 5 s per connect, 10 s per reply, 5 s per DNS lookup
+  (MX, or A and AAAA of one host), 15 s for all DNS lookups, 30 s for connects and dialogue together, and 45 s for the whole
+  check from its start (`SmtpRecipientProbe::CHECK_SECONDS`; DNS that overruns its 15 s takes the time from SMTP), 510 octets
+  per line, 32 lines per reply, 16 KiB per session. Texts
   of remote servers lose their control characters and are cut at 300 characters (the width of `verify.text`) before they are
   shown or stored. The log holds domain and code only.
 - **Display (MAIL-05, A-11):** The fragment `templates/_mailbox_status.html.twig` renders `<span data-mail-status …>`.
@@ -416,19 +426,41 @@ beyond it or differs (A-8 to A-12). Commands and a demo are in [teststack.md](te
   skips the database cache only (the CLI has no session); the browser has no such switch. The result is stored as in the browser.
 - **Kept legacy behaviour, worth knowing:** Connection failures (994, 996, 998, 999) are stored and stay valid for 30 days (the
   Python portal reportedly does not cache 994–998; the reference state does). Any member can probe any address, and there is no
-  rate limit (compare the reset in 7.2). DNS lookups use the resolver of the host and so leave the test stack, while no SMTP
-  connection does; in the stack a lookup fails at once, so `…@nxdomain.invalid` ends as `994`. A catch-all domain shows
+  rate limit (compare the reset in 7.2). A catch-all domain shows
   "verifiziert, CatchAll erkannt" in the colour of `250`. `ca` is the reply code of the catch-all probe, `0` when it was skipped.
+- **DNS in the test stack:** DNS does not leave the stack. The containers ask Docker's embedded DNS server (`127.0.0.11`), and
+  Docker does not forward questions from a container that is only on an `internal` network (checked with Docker Engine
+  29.1.3; older engines forwarded them). A lookup of a public name fails at once, so `…@nxdomain.invalid` (and any other
+  domain) ends as `994`. `NoEgressTest` pins this for `dns_get_record()` and for `NetDnsLookup`, so an engine that forwards
+  makes the stack probe fail. The adapter tests (`NetDnsLookupTest`) use a DNS server on `127.0.0.1` only.
+- **Libraries (evaluated 2026-12):** The issue asks for a maintained library first and a narrow adapter otherwise.
+  - SMTP recipient probe: no suitable library, so the probe is a narrow adapter (`SmtpRecipientProbe`, `SmtpSession`,
+    `StreamSmtpChannel`). `zytzagoo/smtp-validate-email` (the most used one) is GPL-3.0, has had no release since 2022-09,
+    dials the MX host names from `getmxrr()` (a second resolution after any check, no hook for the guard), sends `NOOP` and
+    `EHLO`/`STARTTLS` by default and waits up to 300 s per command with no limit for the whole probe.
+    `ddtraceweb/smtp-validator-email` (last release 2021-01) and `tintnaingwin/email-checker` (abandoned) are not maintained;
+    the other hits are SDKs of paid services, which would send member addresses to a third party. The SMTP transport of
+    `symfony/mailer` is built to send mail: it starts with `EHLO` and may start TLS, dials a host name, has a timeout per read
+    only (a server that sends one line at a time can stretch it) and has no size limits for replies.
+  - DNS with a time limit: `mikepultz/netdns2` (v2.0.8, 2026-02, MIT, PHP 8.1, no dependencies) is used. It takes the name
+    servers, the port and a timeout per socket operation, so `NetDnsLookup` divides the time of a lookup by the waits per server
+    and the number of servers. Limit: after a truncated UDP answer, the library reads the TCP answer without a time limit once
+    the first bytes have come; only the configured resolvers (the operator's own) can cause that, not the zone of an address.
+    `amphp/dns` (v2.4, 2026-10, MIT) and `react/dns` (v1.14, 2025-11, MIT) can cancel a whole lookup, but bring an event loop
+    and further packages (3 and 7 direct dependencies) into a synchronous PHP-FPM application. `jdwx/dns-query` (v2.0, 2026-09, BSD-2-Clause)
+    needs `ext-sockets`, which the image does not have. `dns_get_record()` has no time limit of its own: it waits as long as
+    the resolver configuration of the server says.
 - **Clock:** `MailboxChecker` and `SessionShortTermState` take `Psr\Clock\ClockInterface`, which FrameworkBundle aliases to the
   `clock` service; tests pass a fixed clock. `psr/clock` is installed through `symfony/clock`, not as a direct requirement.
-- **Tests per deviation (rule 2 in section 10):** A-8: `MailboxStatusTest` (401, 403, 400, 405, `no-store`,
+- **Tests per deviation (rule 2 in section 10):** A-8: `MailboxStatusTest` (401, 403, 400, 405, `no-store`, contract header,
   `testNoParameterForcesANewProbe`, `testLegacyPathIsGone`). A-9: `MailboxAddressTest`, `MailboxCheckerTest` (format first and never
   stored, echo of `mail` and `id`), `MailboxStatusTest::testPlusSignInTheAddressSurvives`, `DbalVerifyCacheTest`. A-10:
-  `PublicNetworkGuardTest`, `StreamSmtpConnectorTest`, `DnsMxResolverTest`, `SmtpRecipientProbeTest`, `SmtpSessionTest`,
-  `ReplyTextTest`. A-11: `tests/Js/mailbox-status.test.cjs`, `MailboxStatusPagesTest`. A-12: `VerifyMailboxCommandTest`,
+  `PublicNetworkGuardTest`, `StreamSmtpConnectorTest`, `DnsMxResolverTest`, `NetDnsLookupTest`, `SmtpRecipientProbeTest`,
+  `SmtpSessionTest`, `ReplyTextTest`, `ResultCodeTest`, `NanosecondsTest`. A-11: `tests/Js/mailbox-status.test.cjs`, `MailboxStatusPagesTest`. A-12: `VerifyMailboxCommandTest`,
   `tests/Stack/MailboxCommandTest`.
-- **Limits of the evidence:** Protocol and limits of the probe are tested with scripted channels and a fake clock. The real
-  connect path to public mail hosts is not tested, by design (no traffic to real servers; the stack has no egress). The script
+- **Limits of the evidence:** Protocol and limits of the probe are tested with scripted channels and a fake clock; the DNS
+  adapter with the real library against a DNS server on `127.0.0.1`. The real connect path to public mail hosts and real
+  DNS answers are not tested, by design (no traffic to real servers; the stack has no egress). The script
   is tested with a fake DOM and a virtual clock (`node --test`) and was checked once with jsdom; it was not run in a real
   browser. All status elements are `aria-live` regions, so a long search list announces many updates. The first real probe
   happens at the cutover; egress to foreign MX hosts stays open point O-5.
