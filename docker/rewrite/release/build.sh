@@ -17,6 +17,8 @@ fail() {
 version=$1
 out=${3:-dist}
 rewrite=${REWRITE:-docker compose -p redeemer-rewrite -f compose.rewrite.yaml}
+# The composer container writes vendor/ as the calling user (as the Makefile does).
+export REWRITE_UID=${REWRITE_UID:-$(id -u)} REWRITE_GID=${REWRITE_GID:-$(id -g)}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail "VERSION '$version' is not x.y.z[-suffix]"
 commit=$(git rev-parse --verify --quiet "${2:-HEAD}^{commit}") || fail "unknown commit '${2:-HEAD}'"
 commit_time=$(git show -s --format=%ct "$commit")
