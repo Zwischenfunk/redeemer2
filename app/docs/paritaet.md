@@ -50,7 +50,7 @@ im Rewrite zusätzlich CSRF.
 
 **Test column**: concrete PHPUnit tests as `` `ShortClassName::testMethod` ``; stack tests run with PHPUnit
 (#3, see [teststack.md](teststack.md)). In 3.3–3.5 the negative tests (foreign object or missing right → denied)
-follow the marker `neg:`. A script test (`` `name.test.cjs` ``, Node `--test` in `tests/Js`) adds to a PHPUnit
+follow the marker `neg:`. A script test (`` `name.test.cjs` ``, Node `--test` in `tests/Js`, run by `make rewrite-js-test`) adds to a PHPUnit
 reference, but never replaces it. The guard `tests/Docs/ParityMatrixTest` checks this without the stack
 (section 7.6). „Altbestand“ nennt vorhandene Evidenz
 in `tests/e2e/test-local-web.py` (Abschnitt 8); sie ersetzt den Rewrite-Test
@@ -254,14 +254,14 @@ MeetMe ist im Menü auskommentiert und deshalb **kein** Link (siehe EXCL-01).
 | A-10 | Die SMTP-Prüfung verbindet sich mit jeder Adresse, die das DNS nennt (auch privat, Loopback, Link-Local), hat keine Gesamtgrenze für die Dauer (bis 25 s je Antwort), schätzt mehrzeilige Antworten über die Puffergröße, sendet `MAIL FROM: <…>` mit Leerzeichen, übernimmt Antworttexte ungekürzt und setzt die Adresse ungeschützt in das Muster der `499`-Erkennung | Verbunden wird nur mit öffentlichen Unicast-Adressen (`PublicNetworkGuard`, doppelt geprüft, Ziel immer ein IP-Literal; Ablehnung = `996`); feste Grenzen: 5 MX-Hosts, 2 Adressen je Host, 6 Verbindungen, 5 s Verbindung, 10 s je Antwort, 30 s gesamt, 510 Oktette je Zeile, 32 Zeilen je Antwort, 16 KiB je Sitzung; Antworten werden bis zur Schlusszeile gelesen; `MAIL FROM:<…>` ohne Leerzeichen; Antworttexte ohne Steuerzeichen auf 300 Zeichen gekürzt; die `499`-Erkennung maskiert die Adresse | MAIL-02, MAIL-04 |
 | A-11 | Der Browser schreibt Serverantworten per `innerHTML` in die Seite (Markup aus fremden SMTP-Antworten würde ausgeführt); Symbole aus Font Awesome; `000` fällt auf das Standardsymbol; alle Zeilen der Suchliste fragen gleichzeitig an | Antworten erscheinen nur als Text (`textContent`, `title`); je Code ein Unicode-Symbol, eine Farbklasse und ein deutsches Textlabel statt Font Awesome; `000` und `002` zeigen beide „falsches Format“; `role="status"`; höchstens 4 gleichzeitige Anfragen; `001` wird höchstens 60-mal abgefragt (rund 2 min), dann „Zeitüberschreitung“; 401 und 403 haben eigene Meldungen | MAIL-02, MAIL-05 |
 | A-12 | `php verifymail.php <email> <id> <debug> <forcesmtp>`: der SMTP-Dialog (Debug) steht auf stdout und vermischt sich mit dem JSON; ein fehlendes Argument druckt einen Hinweis und endet mit Exit-Code 0; „wahr“ ist jeder Wert, der `== 1` ist | `php bin/console app:mailbox:verify <email> [<id>] [<debug>] [<forcesmtp>]` mit derselben Reihenfolge; stdout enthält genau eine JSON-Zeile, der Dialog geht bei `debug` = `1` nach stderr; Exit-Code 0 für jedes Prüfergebnis, ein fehlendes Argument ist ein Aufruffehler (≠ 0); nur der Wert `1` schaltet `debug` und `forcesmtp` ein; **kein** Alias `verifymail.php` (O-13) | MAIL-06, EXT-06 |
-| A-13 | IPv6-Update übernimmt eine geänderte Adresse (U-1) | Adresse nur lesbar; geänderte Adresse → 422, nichts geschrieben; Zuordnung (`n-`/`d-`) bleibt änderbar | IP6-02 |
-| A-14 | Keine Artprüfung: über die Pfade für Hauptgeräte ließen sich v642-Geräte ändern, löschen oder verschieben, `updatev642` auf ein Hauptgerät anwenden (zerstört es) und IPv6 an ein v642-Gerät binden | v642-Geräte nur über `section=v642`, Hauptgeräte nur über `section=devices`, das abgeleitete v642-Paar nur über v642 (sonst 404); `d-` auf ein v642-Gerät → 422, außer die Adresse hängt schon daran | DEV-03..06, IP6-01..03, V642-03, V642-04 |
-| A-15 | Gerät verschieben löst gebundene IPv6 vom Gerät und lässt sie am alten Node | Gebundene IPv6 wandern mit dem Gerät und behalten die Bindung; ihr `nodemaster` wird `false`. Erlaubt `checkIp6Range` (Modus 0) eine davon auf dem Ziel-Node nicht, wird der ganze Move mit 409 abgelehnt und nichts ändert sich, wie bei `move6` (Entscheidung zu O-4 in #9, „bei Moves Zuordnungen erhalten“) | DEV-05 |
-| A-16 | Formular-GETs prüfen kein Node-Recht; Verschieben prüft nur die Quelle; `n-`/`d-` nehmen jede ID; „Verschieben“ erscheint schon mit einem Node plus Vorschlagszeile | Jede Seite und jeder POST prüft `managed()` am Node des Objekts (der `id_nodes`-Parameter zählt bei Objektseiten nicht); Verschieben sperrt und prüft Quelle und Ziel in einer Transaktion (fremd → 403, nichts geändert); Ziel = andere positive Node-ID (gleich oder fehlend → 422); Zuordnung nur zum Node der Zeile oder seinen Hauptgeräten; Verschieben-Links nur bei mehr als einem eigenen echten Node | DEV-01..06, IP6-01..03, V642-01..04 |
-| A-17 | MAC nur im Browser geprüft; Eingaben teils nur im Browser geprüft; Pool-Fehler und Constraint-Verletzungen als Datenbankfehler | Server prüft Name (wie NODE-06), Textlängen (255), MAC (Format wie `js/main.js`, gespeichert klein mit Doppelpunkten, leer → NULL), IPv6 (normalisiert, Modus 0) und bei v642 eine freie Pool-IP (sonst 422); Eindeutigkeit → 422 am Feld; Pool leer oder IP inzwischen vergeben → 409; `d-`-Name wird serverseitig gesetzt | DEV-02, DEV-03, IP6-01, IP6-04, V642-02, V642-03 |
-| A-18 | v642-Änderungsformular lädt `nodemaster` nicht, jedes Speichern setzt es zurück | Formular zeigt den gespeicherten Wert (O-13 der Ticketnotizen) | V642-03 |
-| A-19 | `getnextfreeip` und die v642-Auswahl ohne Sperre (zwei Anlagen auf verschiedenen Nodes können kollidieren) | Pool-Schreibzugriffe nehmen zusätzlich `pg_advisory_xact_lock(642000009)`; kein Schemaeingriff | DEV-02, V642-02, V642-03 |
-| A-20 | IPv6 verschieben per `POST action=move&what=IPv6`; Hilfetabellen per JS | `POST ?section=devices&action=move6&id=N` mit CSRF; Hilfe als `<details>` | DEV-01, DEV-06 |
+| A-13 | The IPv6 update accepts a changed address (U-1) | The address is read-only; a changed address gives 422 and nothing is written; the binding (`n-`/`d-`) can still change | IP6-02 |
+| A-14 | No kind check: the paths for main devices could change, delete or move v642 devices, apply `updatev642` to a main device (this destroys it) and bind IPv6 to a v642 device | v642 devices only through `section=v642`, main devices only through `section=devices`, the derived v642 pair only through v642 (else 404); `d-` on a v642 device gives 422, unless the address is already bound to it | DEV-03..06, IP6-01..03, V642-03, V642-04 |
+| A-15 | A device move unbinds the bound IPv6 rows from the device and leaves them on the old node | Bound IPv6 rows move with the device and keep the binding; their `nodemaster` becomes `false`. If `checkIp6Range` (mode 0) does not allow one of them on the target node, the whole move is refused with 409 and nothing changes, as with `move6` (decision on O-4 in #9, „bei Moves Zuordnungen erhalten“) | DEV-05 |
+| A-16 | Form GETs do not check a node right; a move checks only the source; `n-`/`d-` accept any id; „Verschieben“ shows already with one node plus a proposal row | Each page and each POST checks `managed()` on the node of the object (the `id_nodes` parameter does not count on object pages); a move locks and checks source and target in one transaction (foreign gives 403, nothing changes); target = another positive node id (same or missing gives 422); a binding only to the node of the row or to its main devices; move links only with more than one own real node | DEV-01..06, IP6-01..03, V642-01..04 |
+| A-17 | MAC checked only in the browser; some input checked only in the browser; pool errors and constraint violations show as database errors | The server checks the name (as NODE-06), text lengths (255), MAC (format as `js/main.js`, stored in lower case with colons, empty gives NULL), IPv6 (normalised, mode 0) and for v642 a free pool IP (else 422); uniqueness gives 422 on the field; empty pool or IP taken in the meantime gives 409; the server sets the `d-` name | DEV-02, DEV-03, IP6-01, IP6-04, V642-02, V642-03 |
+| A-18 | The v642 update form does not load `nodemaster`, so each save resets it | The form shows the stored value (O-13 of the ticket notes) | V642-03 |
+| A-19 | `getnextfreeip` and the v642 selection have no lock (two inserts on different nodes can collide) | Pool writes also take `pg_advisory_xact_lock(642000009)`; no schema change | DEV-02, V642-02, V642-03 |
+| A-20 | IPv6 move with `POST action=move&what=IPv6`; help tables with JS | `POST ?section=devices&action=move6&id=N` with CSRF; help as `<details>` | DEV-01, DEV-06 |
 
 Die Abweichungen betreffen Methode, Rechtekreis, Eingabeprüfung, Darstellung und Fehlerbehandlung, nicht
 die Sichtbarkeit von Bedienfunktionen. Weitere Abweichungen gibt es nicht;
@@ -272,7 +272,7 @@ Altverhalten ohne Entscheidung (Abschnitt 7.1) wird bis zu einer Entscheidung
 
 | Nr. | Altverhalten | Vorgabe |
 |---|---|---|
-| U-1 | Server akzeptiert beim IPv6-Update eine geänderte Adresse; laut Hilfetext ist das Feld gesperrt, im Formular von `2cb614b` aber nicht (IP6-02) | **Entschieden in #9:** Feld nur lesbar; eine geänderte Adresse ergibt 422 „Die Adresse kann nicht geändert werden; bitte Eintrag löschen und neu anlegen.“, nichts wird geschrieben (A-13) |
+| U-1 | Server akzeptiert beim IPv6-Update eine geänderte Adresse; laut Hilfetext ist das Feld gesperrt, im Formular von `2cb614b` aber nicht (IP6-02) | **Decided in #9:** the field is read-only; a changed address gives 422 „Die Adresse kann nicht geändert werden; bitte Eintrag löschen und neu anlegen.“ and nothing is written (A-13) |
 | U-2 | Superuser: Fehlschlag der Mitgliedsrechteprüfung wird still ignoriert (MEM-18) | **Entschieden in #6:** Felder oder Rollengruppen außerhalb des erlaubten Satzes ergeben 403, nichts wird still verworfen (`mini` und `_csrf_token` sind erlaubt) |
 | U-3 | Vorschlag wird als `nodes`-Zeile mit negierter ID gespeichert (NODE-10/11) | **Entschieden in #7:** Die Speicherform bleibt unverändert (Abschnitt 7.3), damit Alt- und Neusystem dieselben Zeilen lesen; das DB-Schema bleibt kompatibel (O-8) |
 
@@ -503,13 +503,13 @@ the IPv6 rebinding before a device delete. Schema, pools, views and their consum
   again (new id, `nodemaster` off, the old IPv4 free, both IPv6 derived from the new IPv4). While other IPv6 rows than the
   derived pair hang on the device, an IPv4 change stops with 409 and the data state stays identical (A-5). The form warns
   about the new id. Limit 1 per node (409); an admin who manages the node may go over it.
-- **HTTP-Codes:** 200 Erfolg; 422 Eingabefehler (Formular mit Werten und Feldfehler, auch Eindeutigkeit und unpassender
-  Ziel-Node); 409 Vorbedingung verletzt (Pool leer, IP inzwischen vergeben, v642-Limit, A-5, Userblock-Adresse
-  verschieben, gebundene IPv6 passt nicht zum Ziel-Node, Eintrag inzwischen verschoben); 403 fehlendes Recht oder ungültiges CSRF-Token; 404 unbekannte ID oder
-  falscher Abschnitt (A-14); 502 mit `data-status="failed"` bei Datenbankfehlern (nichts geändert).
-- **URLs (A-1, A-20):** `?section=devices|ip6|v642&id_nodes=N` zeigen dieselbe Übersicht. `action=insert|update|delete`
-  in allen drei Abschnitten, `move` und `move6` in `devices`. GET zeigt Formular oder Bestätigungsseite; geschrieben wird per
-  POST mit CSRF-Token (`device_*`, `ip6_*`, `v642_*`).
+- **HTTP codes:** 200 success; 422 input error (form with the values and the field errors, also uniqueness and a wrong
+  target node); 409 precondition not met (empty pool, IP taken in the meantime, v642 limit, A-5, move of a user block
+  address, a bound IPv6 does not fit the target node, entry moved in the meantime); 403 missing right or invalid CSRF token;
+  404 unknown id or wrong section (A-14); 502 with `data-status="failed"` for database errors (nothing changed).
+- **URLs (A-1, A-20):** `?section=devices|ip6|v642&id_nodes=N` show the same overview. `action=insert|update|delete`
+  in all three sections, `move` and `move6` in `devices`. GET shows the form or the confirmation page; writes use
+  POST with a CSRF token (`device_*`, `ip6_*`, `v642_*`).
 - **Browser script:** `assets/devices.js` proposes the EUI-64 address from the MAC (`2a02:61:0:ff::/64`, bit 0x02 of the
   first byte flipped, `ff:fe` inserted) and the user block `2a02:61:<hex node id>::1`, and shows the device name read-only
   for a `d-` binding. The server checks all values again.
@@ -536,7 +536,7 @@ addition, never alone. The table below names the tests that pin the new behaviou
 The guard `tests/Docs/ParityMatrixTest` (suite `docs`, no stack needed, part of `make rewrite-test`) parses this file and
 fails if a mandatory row, a negative part or a deviation has no reference, if a referenced class, method or script does
 not exist, or if the number of rows (88) or deviations (20) changes. That the referenced tests are green is proven by
-the full suite. The references were chosen over PHPUnit groups so that the matrix stays readable on its own.
+the full suite (`make rewrite-test`, which also runs the script tests). The references were chosen over PHPUnit groups so that the matrix stays readable on its own.
 
 Cross-cutting stack tests added in #10:
 
@@ -677,5 +677,8 @@ Applied in #10; evidence and open points are in section 7.6. `tests/Docs/ParityM
 3. Zeilen aus Abschnitt 6 haben keinen Test, aber der Release-Text nennt sie.
 4. Offene Punkte aus Abschnitt 9 mit „Blocker: Ja“ sind beantwortet und in
    dieser Datei nachgetragen, bevor #11 startet.
+   Note (#11): #11 was started and merged with blockers still open. In line with the acceptance of #1
+   („Vor einem gesondert freizugebenden Cutover … bestätigt“), the blockers must be answered before the
+   cutover to production, not before #11 starts (section 7.6, `deployment.md` section 4).
 5. Änderungen an der Matrix erfolgen nur im selben PR wie die zugehörige
    Funktionsänderung.
