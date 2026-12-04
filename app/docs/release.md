@@ -105,4 +105,70 @@ The script `docker/rewrite/release/smoke.sh`:
 
 ## Publishing (GitHub Actions)
 
-To be added by the release workflow (issue #10, follow-up ticket).
+The workflow `.github/workflows/rewrite-release.yml` ("Rewrite Release") publishes a GitHub release with
+`redeemer-VERSION.tar.gz` and `redeemer-VERSION.tar.gz.sha256`. Only the push of a tag `v*` starts it.
+Pull requests and branch pushes never start it, so they never publish. The workflow builds and checks;
+it never deploys to or activates a server.
+
+### Cut a release
+
+1. Merge everything into `main` and wait for a green "Rewrite QA" run on `main`.
+2. Tag a commit of `main` and push only the tag:
+   ```
+   git fetch origin && git tag -a v1.2.3 -m "Redeemer 1.2.3" origin/main && git push origin v1.2.3
+   ```
+   The tag must be `vX.Y.Z` or `vX.Y.Z-suffix` (`-suffix` gives a GitHub pre-release). VERSION is the tag without `v`.
+3. If the environment `release` has required reviewers, approve the `publish` job in the run.
+4. Check the result (see "Evidence" below). A failed run publishes nothing: fix the cause on `main` and use a
+   new tag. Do not move or re-push a tag that has a release.
+
+### Jobs
+
+| Job | Needs | What it proves |
+|---|---|---|
+| `prepare` | – | The tag has the format `vX.Y.Z[-suffix]` (`docker/rewrite/release/tag-version.sh`), the tagged commit is reachable from `origin/main`, and no release for the tag exists yet. |
+| `qa` | `prepare` | Calls `rewrite-qa.yml` for the tagged commit: `static` (`make rewrite-lint`, includes `make rewrite-release-selftest`), `audit` (`make rewrite-audit`), `test` (`make rewrite-test`, full PHPUnit suite on the synthetic stack). |
+| `build` | `prepare` | `make rewrite-release VERSION=… COMMIT=<tag commit>` (up to 3 attempts against transient Composer/GitHub download errors), `make rewrite-release-selftest`, `make rewrite-release-verify`. Uploads the archive and the `.sha256` file as the artifact `redeemer-VERSION` and gives the SHA-256 as the job output `sha256`. This is the only job that builds the archive. |
+| `smoke` | `build` | Downloads the artifact, checks that the `.sha256` file is the build output and that `sha256sum -c` passes, then `make rewrite-release-smoke` boots the unpacked archive under `/wien/`. |
+| `publish` | `prepare`, `qa`, `build`, `smoke` | Runs only for tag refs, in the environment `release`, and is the only job with `contents: write`. Downloads the same artifact, compares its SHA-256 and `.sha256` file with the `sha256` output of `build`, runs `verify.sh` against the tagged commit, writes the notes with `docker/rewrite/release/release-notes.sh` and runs `gh release create --verify-tag`. It fails if a release for the tag exists, so published bytes are never replaced. |
+
+Every other job has `contents: read` only, every checkout uses `persist-credentials: false`, and every action is
+pinned by its full commit SHA. If any job fails, `publish` does not run. The archive bytes come from one build
+on GitHub Actions; `smoke` and `publish` use those bytes (artifact) and compare the digest, they do not rebuild.
+
+### Release notes
+
+`docker/rewrite/release/release-notes.sh VERSION COMMIT SHA256 RUN_URL` writes the notes: version, the full
+40-hex commit, the SHA-256 of the archive, the link to the workflow run, the excluded matrix rows
+(`paritaet.md` section 6, `PAR-EXCL-*`) and the operator points of `paritaet.md` section 9 with
+"Blocker: Ja", each marked "open, not passed". It reads the current `paritaet.md`, so the notes follow the matrix.
+Try it locally:
+
+```
+docker/rewrite/release/release-notes.sh 1.2.3 "$(git rev-parse HEAD)" "$(printf '0%.0s' {1..64})" https://example.org/run
+```
+
+`make rewrite-release-selftest` also tests the tag check and the notes (`docker/rewrite/release/publish-selftest.sh`).
+
+### Evidence
+
+* Workflow run: repository → Actions → "Rewrite Release" → the run for the tag (the notes link it).
+* Assets: repository → Releases → `vX.Y.Z` (`https://github.com/<owner>/<repo>/releases/tag/vX.Y.Z`).
+* Commit: in the release notes, in `REVISION` inside the archive and as the tag target
+  (`git rev-parse vX.Y.Z^{commit}`). All three must be the same.
+
+### Maintainer steps (open)
+
+These settings are outside the repository files. The workflow does not depend on them to run, but without them
+the publish rights are weaker than intended. They are **open** until a maintainer sets them in the GitHub settings:
+
+* **Tag ruleset for `v*`** (Settings → Rules → Rulesets, target tags `v*`): restrict creation, update and
+  deletion to maintainers, block force pushes. Then only maintainers can start a release, and a published tag
+  cannot move.
+* **Environment `release`** (Settings → Environments): add required reviewers, allow deployments only from tags
+  `v*` (deployment branch and tag rule), optionally forbid self-review. GitHub creates the environment without
+  protection on the first run if it does not exist.
+* **Actions permissions** (Settings → Actions → General): default `GITHUB_TOKEN` permissions "read repository
+  contents"; do not let Actions create or approve pull requests; allow only GitHub-owned actions (or
+  the pinned ones); require approval for workflows from fork pull requests.
+* Optionally **immutable releases** (Settings → General → Releases), so release assets cannot change after publishing.
