@@ -7,8 +7,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 /** PAR-DEV-02, PAR-DEV-03, PAR-DEV-04 with their negative cases: main devices through the UI, as owner, Tech-C and foreign member. */
 final class DeviceCrudTest extends DeviceTestCase
 {
-    private const INSERT = ['section' => 'devices', 'action' => 'insert', 'id_nodes' => 1];
-
     /** PAR-DEV-02: insertdevice takes the first free main address in text order (10.12.0.10 before 10.12.0.4). */
     public function testOwnerCreatesADeviceWithTheFirstFreePoolAddress(): void
     {
