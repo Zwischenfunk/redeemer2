@@ -3,9 +3,9 @@
 namespace App\Tests\Stack;
 
 use App\Mailbox\MailboxChecker;
-use App\Mailbox\Verdict;
 use App\Mailbox\SessionShortTermState;
 use App\Mailbox\ShortTermResult;
+use App\Mailbox\Verdict;
 use App\Tests\Mailbox\Support\FakeVerifyCache;
 use App\Tests\Mailbox\Support\FixedClock;
 use App\Tests\Mailbox\Support\ScriptedProbe;

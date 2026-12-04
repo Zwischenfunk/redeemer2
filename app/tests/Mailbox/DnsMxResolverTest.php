@@ -5,8 +5,10 @@ namespace App\Tests\Mailbox;
 use App\Mailbox\DnsMxResolver;
 use App\Mailbox\MailHost;
 use App\Mailbox\MailRoutes;
+use App\Mailbox\Nanoseconds;
 use App\Mailbox\PublicNetworkGuard;
 use App\Tests\Mailbox\Support\FakeDns;
+use App\Tests\Mailbox\Support\StepClock;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -22,9 +24,22 @@ final class DnsMxResolverTest extends TestCase
      */
     private function resolve(array $zone, ?FakeDns &$dns = null, string $domain = 'example.net'): MailRoutes
     {
+        $clock = new StepClock();
         $dns = new FakeDns($zone);
 
-        return (new DnsMxResolver(new PublicNetworkGuard(), $dns(...)))->resolve($domain);
+        return (new DnsMxResolver(new PublicNetworkGuard(), $dns(...), $clock->now(...)))->resolve($domain, $clock->now() + Nanoseconds::fromSeconds(15.0));
+    }
+
+    /**
+     * @param array<string, list<array<string, mixed>>> $zone
+     * @param-out FakeDns $dns
+     */
+    private function resolveSlowly(array $zone, float $costSeconds, float $budgetSeconds, ?FakeDns &$dns = null): MailRoutes
+    {
+        $clock = new StepClock();
+        $dns = new FakeDns($zone, $clock, $costSeconds);
+
+        return (new DnsMxResolver(new PublicNetworkGuard(), $dns(...), $clock->now(...)))->resolve('example.net', $clock->now() + Nanoseconds::fromSeconds($budgetSeconds));
     }
 
     /** @return list<MailHost> */
@@ -190,5 +205,48 @@ final class DnsMxResolverTest extends TestCase
         ], $dns);
 
         self::assertSame(['MX example.net.', 'ADDR mx1.example.net.'], $dns->queries);
+    }
+
+    public function testEveryLookupGetsFiveSecondsAtMostAndNeverMoreThanIsLeft(): void
+    {
+        $this->resolveSlowly([
+            'MX example.net.' => [FakeDns::mx(10, 'mx1.example.net')],
+            'ADDR mx1.example.net.' => [FakeDns::a('8.8.8.10')],
+        ], 4.0, 7.0, $dns);
+
+        self::assertSame([5.0, 3.0], $dns->timeouts);
+    }
+
+    public function testLookupsStopAtTheDeadlineAndTheHostsFoundSoFarAreUsed(): void
+    {
+        $routes = $this->resolveSlowly([
+            'MX example.net.' => [FakeDns::mx(10, 'mx1.example.net'), FakeDns::mx(20, 'mx2.example.net'), FakeDns::mx(30, 'mx3.example.net')],
+            'ADDR mx1.example.net.' => [FakeDns::a('8.8.8.10')],
+            'ADDR mx2.example.net.' => [FakeDns::a('8.8.8.20')],
+            'ADDR mx3.example.net.' => [FakeDns::a('8.8.8.30')],
+        ], 5.0, 10.0, $dns);
+
+        self::assertEquals([new MailHost('mx1.example.net', ['8.8.8.10'])], self::hostsOf($routes));
+        self::assertSame(['MX example.net.', 'ADDR mx1.example.net.'], $dns->queries);
+    }
+
+    public function testNoTimeForAnyAddressIs994(): void
+    {
+        $routes = $this->resolveSlowly([
+            'MX example.net.' => [FakeDns::mx(10, 'mx1.example.net')],
+            'ADDR mx1.example.net.' => [FakeDns::a('8.8.8.10')],
+        ], 5.0, 5.0, $dns);
+
+        self::assertSame('994', $routes->failureCode);
+        self::assertSame('The DNS lookups took too long', $routes->failureText);
+        self::assertSame(['MX example.net.'], $dns->queries);
+    }
+
+    public function testAnExpiredDeadlineAsksNothing(): void
+    {
+        $routes = $this->resolveSlowly(['MX example.net.' => [FakeDns::mx(10, 'mx1.example.net')]], 0.0, 0.0, $dns);
+
+        self::assertSame('994', $routes->failureCode);
+        self::assertSame([], $dns->queries);
     }
 }

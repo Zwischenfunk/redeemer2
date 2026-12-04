@@ -19,8 +19,17 @@ final class SmtpRecipientProbe implements RecipientProbe
 
     private const CONNECT_SECONDS = 5.0;
 
-    /** Time for all connection attempts and the dialogue together. The DNS lookups come before and do not count. */
-    private const TOTAL_SECONDS = 30.0;
+    /** Time for the DNS lookups, from the start of the check. */
+    public const DNS_SECONDS = 15.0;
+
+    /** Time for all connection attempts and the dialogue together, after the DNS lookups. */
+    public const SMTP_SECONDS = 30.0;
+
+    /**
+     * Hard limit for the whole check, from its start: DNS and SMTP together. DNS that overruns its own limit takes
+     * the time from SMTP. {@see MailboxChecker::PENDING_SECONDS} must stay longer than this.
+     */
+    public const CHECK_SECONDS = self::DNS_SECONDS + self::SMTP_SECONDS;
 
     /** Local part of the made-up recipient. A host that accepts it accepts every recipient (catch-all). */
     private const CATCH_ALL_LOCAL_PART = 'inval-email.test-verify';
@@ -67,12 +76,16 @@ final class SmtpRecipientProbe implements RecipientProbe
     /** @param \Closure(string): void $emit */
     private function run(MailboxAddress $address, \Closure $emit): Verdict
     {
-        $routes = $this->resolver->resolve($address->domain);
+        $startNs = ($this->monotonicNs)();
+        $routes = $this->resolver->resolve($address->domain, $startNs + Nanoseconds::fromSeconds(self::DNS_SECONDS));
         if ($routes->failed()) {
             return new Verdict($routes->failureCode, ReplyText::clean($routes->failureText));
         }
 
-        $deadlineNs = ($this->monotonicNs)() + Nanoseconds::fromSeconds(self::TOTAL_SECONDS);
+        $deadlineNs = min(
+            ($this->monotonicNs)() + Nanoseconds::fromSeconds(self::SMTP_SECONDS),
+            $startNs + Nanoseconds::fromSeconds(self::CHECK_SECONDS),
+        );
         $reason = 'no mail host could be tried';
         $connects = 0;
         foreach (self::targets($routes) as [$host, $ip, $port]) {

@@ -5,8 +5,8 @@ namespace App\Tests\Mailbox;
 use App\Mailbox\MailboxAddress;
 use App\Mailbox\MailHost;
 use App\Mailbox\MailRoutes;
-use App\Mailbox\Verdict;
 use App\Mailbox\SmtpRecipientProbe;
+use App\Mailbox\Verdict;
 use App\Tests\Mailbox\Support\FakeResolver;
 use App\Tests\Mailbox\Support\RecordingLogger;
 use App\Tests\Mailbox\Support\ScriptedChannel;
@@ -399,5 +399,44 @@ final class SmtpRecipientProbeTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         new SmtpRecipientProbe(new FakeResolver(MailRoutes::noMailHost('x')), new ScriptedConnector(), 'no-domain', $this->logger);
+    }
+
+    public function testDnsMayTakeFifteenSecondsFromTheStartOfTheCheck(): void
+    {
+        $resolver = new FakeResolver(MailRoutes::noMailHost('none'));
+        $start = $this->clock->now();
+
+        (new SmtpRecipientProbe($resolver, new ScriptedConnector(), 'redeemer@example.test', $this->logger, $this->clock->now(...)))->probe(self::address());
+
+        self::assertSame([$start + 15_000_000_000], $resolver->deadlines);
+    }
+
+    /** DNS that overruns its limit takes the time from the dialogue: the whole check ends 45 s after its start. */
+    public function testSlowDnsShortensTheDialogue(): void
+    {
+        $server = new ScriptedChannel(['220 mx.example.net ESMTP'], [
+            ['HELO example.test', ['250 mx.example.net']],
+            [self::MAIL_FROM, ['250 2.1.0 Ok']],
+            ['QUIT', []],
+        ], $this->clock, 9.0);
+        $resolver = new FakeResolver(MailRoutes::to([new MailHost('mx1.example.net', ['192.0.2.10'])]), $this->clock, 20.0);
+
+        $result = (new SmtpRecipientProbe($resolver, new ScriptedConnector(['192.0.2.10:25' => $server]), 'redeemer@example.test', $this->logger, $this->clock->now(...)))->probe(self::address());
+
+        self::assertSame('999', $result->code);
+        // 25 s are left: the reply to MAIL FROM would come at 27 s. With the full 30 s, the catch-all probe would follow.
+        self::assertSame(['HELO example.test', self::MAIL_FROM, 'QUIT'], $server->written);
+    }
+
+    public function testNoConnectionStartsWhenDnsUsedUpTheWholeCheck(): void
+    {
+        $connector = new ScriptedConnector();
+        $resolver = new FakeResolver(MailRoutes::to([new MailHost('mx1.example.net', ['192.0.2.10'])]), $this->clock, 45.0);
+
+        $result = (new SmtpRecipientProbe($resolver, $connector, 'redeemer@example.test', $this->logger, $this->clock->now(...)))->probe(self::address());
+
+        self::assertSame('998', $result->code);
+        self::assertStringContainsString('time limit', $result->text);
+        self::assertSame([], $connector->attempts);
     }
 }

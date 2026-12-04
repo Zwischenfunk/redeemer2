@@ -10,6 +10,7 @@
         "ext-ldap": "*",
         "ext-pdo_pgsql": "*",
         "doctrine/dbal": "^4.2",
+        "mikepultz/netdns2": "^2.0.8",
         "symfony/asset": "7.4.*",
         "symfony/console": "7.4.*",
         "symfony/form": "7.4.*",

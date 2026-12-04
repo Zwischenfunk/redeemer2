@@ -10,7 +10,7 @@ use Psr\Clock\ClockInterface;
  * Order of the answers (as in the legacy script, reference state 2cb614b):
  * 1. format (never stored), 2. greylist wait of the session (498), 3. short-term memory of the session (5 min result,
  * 92 s "check is running"), 4. database cache (30 days), 5. SMTP probe, whose result is stored and remembered.
- * The session is released before the probe, because the probe can take up to a minute and would block the member's
+ * The session is released before the probe, because the probe can take up to 45 s and would block the member's
  * other requests otherwise.
  *
  * A greylist answer (450, 451, 452, 454, or text "greylist") says nothing about the mailbox. It is not stored; the session
@@ -23,7 +23,7 @@ final class MailboxChecker
 
     public const RESULT_SECONDS = 300;
 
-    /** The probe has a hard limit of 30 s after the DNS lookup; the marker outlives it, as in the legacy script. */
+    /** The marker outlives the hard limit of a probe ({@see SmtpRecipientProbe::CHECK_SECONDS}, DNS included); 92 s as in the legacy script. */
     public const PENDING_SECONDS = 92;
 
     public const GREYLIST_WAIT_SECONDS = 900;

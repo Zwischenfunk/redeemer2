@@ -3,8 +3,8 @@
 namespace App\Tests\Mailbox\Support;
 
 use App\Mailbox\MailboxAddress;
-use App\Mailbox\Verdict;
 use App\Mailbox\RecipientProbe;
+use App\Mailbox\Verdict;
 
 /** A recipient probe that answers from a script and remembers what it was asked. It never opens a connection. */
 final class ScriptedProbe implements RecipientProbe

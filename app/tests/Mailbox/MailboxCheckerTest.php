@@ -4,8 +4,9 @@ namespace App\Tests\Mailbox;
 
 use App\Mailbox\CachedVerdict;
 use App\Mailbox\MailboxChecker;
-use App\Mailbox\Verdict;
 use App\Mailbox\ShortTermResult;
+use App\Mailbox\SmtpRecipientProbe;
+use App\Mailbox\Verdict;
 use App\Tests\Mailbox\Support\ArrayShortTermState;
 use App\Tests\Mailbox\Support\CallLog;
 use App\Tests\Mailbox\Support\FakeVerifyCache;
@@ -415,6 +416,12 @@ final class MailboxCheckerTest extends TestCase
     }
 
     /** PAR-MAIL-03 */
+    /** A check (DNS and SMTP) must end while the marker still stands, or a second request would start a second probe. */
+    public function testPendingMarkerOutlivesTheLongestCheck(): void
+    {
+        self::assertLessThan(MailboxChecker::PENDING_SECONDS, SmtpRecipientProbe::CHECK_SECONDS);
+    }
+
     public function testPendingMarkerLastsNinetyTwoSecondsAndIsInPlaceWhileTheProbeRuns(): void
     {
         $seen = null;

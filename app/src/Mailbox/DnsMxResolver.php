@@ -6,27 +6,44 @@ namespace App\Mailbox;
  * Finds the mail hosts of a domain from DNS and keeps only addresses the probe may dial.
  *
  * All lookups ask for absolute names (trailing dot), so the search domains of the server's resolver never apply.
- * The system resolver is the only thing that leaves the application here; the probe itself dials the IP literals
+ * The resolvers of the server are the only thing that leaves the application here; the probe itself dials the IP literals
  * returned from this class and never a host name, so a second resolution cannot point it somewhere else.
+ *
+ * Every lookup has a time limit: at most {@see QUERY_SECONDS}, and never more than is left until the deadline of the caller.
+ * When the deadline comes, no further lookup starts, and the hosts found so far are the result.
  */
 final class DnsMxResolver implements MxResolver
 {
     /** Labels of 1 to 63 letters, digits, underscores and inner hyphens; 253 octets at most. */
     private const HOST_NAME = '/\A(?=.{1,253}\z)(?:[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?\.)*[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?\z/';
 
+    /** Longest time for one lookup (MX, or A and AAAA of one host). */
+    public const QUERY_SECONDS = 5.0;
+
     private readonly \Closure $lookup;
 
-    /** @param \Closure(string, int): (list<array<string, mixed>>|false)|null $lookup shaped like `dns_get_record()`; tests replace it */
+    private readonly \Closure $monotonicNs;
+
+    /**
+     * @param \Closure(string, int, float): (list<array<string, mixed>>|false)|null $lookup name, `DNS_MX` or `DNS_A | DNS_AAAA`,
+     *                                                                                   time limit in seconds; answers shaped like `dns_get_record()`; tests replace it
+     * @param \Closure(): int|null $monotonicNs monotonic clock in nanoseconds; tests replace it
+     */
     public function __construct(
         private readonly PublicNetworkGuard $guard,
         ?\Closure $lookup = null,
+        ?\Closure $monotonicNs = null,
     ) {
-        $this->lookup = $lookup ?? static fn (string $name, int $type): array|false => @dns_get_record($name, $type); // the system resolver; a failed lookup is not an error here
+        $this->lookup = $lookup ?? (new NetDnsLookup())(...);
+        $this->monotonicNs = $monotonicNs ?? Nanoseconds::now(...);
     }
 
-    public function resolve(string $domain): MailRoutes
+    public function resolve(string $domain, int $deadlineNs): MailRoutes
     {
-        $mxRecords = $this->records($domain, DNS_MX);
+        $mxRecords = $this->records($domain, DNS_MX, $deadlineNs);
+        if (null === $mxRecords) {
+            return self::outOfTime();
+        }
         $nullMx = false;
         $targets = [];
         foreach ($mxRecords as $record) {
@@ -55,10 +72,16 @@ final class DnsMxResolver implements MxResolver
 
         $hosts = [];
         $refused = 0;
+        $outOfTime = false;
         foreach (array_slice($targets, 0, MailRoutes::MAX_HOSTS) as [, $name]) {
+            $addresses = $this->records($name, DNS_A | DNS_AAAA, $deadlineNs);
+            if (null === $addresses) {
+                $outOfTime = true;
+                break;
+            }
             $ipv4 = [];
             $ipv6 = [];
-            foreach ($this->records($name, DNS_A | DNS_AAAA) as $record) {
+            foreach ($addresses as $record) {
                 $literal = $record['ip'] ?? $record['ipv6'] ?? null;
                 $ip = is_string($literal) ? $this->guard->canonicalPublic($literal) : null;
                 if (null === $ip) {
@@ -78,6 +101,9 @@ final class DnsMxResolver implements MxResolver
         if ([] !== $hosts) {
             return MailRoutes::to($hosts);
         }
+        if ($outOfTime) {
+            return self::outOfTime();
+        }
         if ($refused > 0) {
             return MailRoutes::noDialableAddress('The mail hosts resolve to non-public addresses only');
         }
@@ -87,11 +113,20 @@ final class DnsMxResolver implements MxResolver
             : MailRoutes::noDialableAddress('The mail hosts could not be resolved');
     }
 
-    /** @return list<array<string, mixed>> */
-    private function records(string $name, int $type): array
+    /** @return list<array<string, mixed>>|null the records (empty when the lookup failed); null when no time is left for the lookup */
+    private function records(string $name, int $type, int $deadlineNs): ?array
     {
-        $records = ($this->lookup)($name.'.', $type);
+        $remainingNs = $deadlineNs - ($this->monotonicNs)();
+        if ($remainingNs <= 0) {
+            return null;
+        }
+        $records = ($this->lookup)($name.'.', $type, min(self::QUERY_SECONDS, Nanoseconds::toSeconds($remainingNs)));
 
         return false === $records ? [] : array_values(array_filter($records, 'is_array'));
+    }
+
+    private static function outOfTime(): MailRoutes
+    {
+        return MailRoutes::noMailHost('The DNS lookups took too long');
     }
 }
