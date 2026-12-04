@@ -1,4 +1,5 @@
-.PHONY: rewrite-up rewrite-test rewrite-probe rewrite-down rewrite-lint rewrite-audit rewrite-qa
+.PHONY: rewrite-up rewrite-test rewrite-probe rewrite-down rewrite-lint rewrite-audit rewrite-qa \
+	rewrite-release rewrite-release-verify rewrite-release-selftest
 
 # Isolated rewrite stack, see app/docs/teststack.md
 REWRITE = docker compose -p redeemer-rewrite -f compose.rewrite.yaml
@@ -45,3 +46,26 @@ rewrite-audit:
 
 # Everything the CI runs: static checks, dependency audit, full PHPUnit suite
 rewrite-qa: rewrite-lint rewrite-audit rewrite-test
+
+# Release archive, see app/docs/release.md. VERSION is required (x.y.z), COMMIT defaults to HEAD.
+RELEASE_DIR ?= dist
+COMMIT ?= HEAD
+RELEASE_ARCHIVE = $(RELEASE_DIR)/redeemer-$(VERSION).tar.gz
+
+release-version-required:
+	@test -n "$(VERSION)" || { echo "VERSION is required, e.g. make $(MAKECMDGOALS) VERSION=1.2.3" >&2; exit 2; }
+
+# Builds $(RELEASE_DIR)/redeemer-VERSION.tar.gz(.sha256) from COMMIT with the locked production vendor/, then verifies it
+rewrite-release: release-version-required
+	$(REWRITE) build php
+	REWRITE="$(REWRITE)" docker/rewrite/release/build.sh "$(VERSION)" "$(COMMIT)" "$(RELEASE_DIR)"
+	docker/rewrite/release/verify.sh "$(RELEASE_ARCHIVE)" "$$(git rev-parse --verify "$(COMMIT)^{commit}")"
+
+# Checks checksum, file list, forbidden content and REVISION (= COMMIT) of an existing archive
+rewrite-release-verify: release-version-required
+	docker/rewrite/release/verify.sh "$(RELEASE_ARCHIVE)" "$$(git rev-parse --verify "$(COMMIT)^{commit}")"
+
+# Proves with synthetic archives that the verification rejects forbidden content (no Docker needed)
+rewrite-release-selftest:
+	docker/rewrite/release/verify-selftest.sh "$(RELEASE_DIR)/verify-selftest"
+
