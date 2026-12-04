@@ -107,6 +107,8 @@ login() {
 read_page() {
     expect 200 "core read page (profile) $1" '/wien/index.php?section=member&action=update'
     grep -q 'testuser@example.test' "$body" || fail 'profile page does not show the member'
+    # The role groups come from the single-quoted JSON value USER_ROLES of the external configuration.
+    grep -q 'Mitgliedschaft' "$body" || fail 'profile page does not show the role group of USER_ROLES'
 }
 # $1 label, $2 expected text in the installer output, rest: redeemer-deploy arguments. Expects a refusal.
 refused() {

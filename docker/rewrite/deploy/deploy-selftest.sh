@@ -46,7 +46,8 @@ MAIL_FROM=redeemer@example.test
 SESSION_COOKIE_PATH=/wien/
 SESSION_SAVE_PATH=$sessions
 
-USER_ROLES={"admin":["Admin",1,"1"]}
+USER_ROLES='{"admin":["Admin",1,"1"]}'
+MAIL_FROM_NAME=Funkfeuer Wien & Co
 EOF
     printf '%s\n' Core ctype iconv intl ldap pdo_pgsql > "$stubs/modules"
     echo 80427 > "$stubs/version"
@@ -125,7 +126,8 @@ warmed=$server/releases/$name_a/var/cache/prod/warmed
 same 'cache is warmed in the final release dir' "pwd=$server/releases/$name_a" "$(grep '^pwd=' "$warmed" 2>/dev/null)"
 same 'warm-up runs cache:clear for prod' 'args=bin/console cache:clear --env=prod --no-interaction' "$(grep '^args=' "$warmed" 2>/dev/null)"
 same 'warm-up gets the external configuration' 'APP_SECRET=selftest-secret' "$(grep '^APP_SECRET=' "$warmed" 2>/dev/null)"
-same 'JSON values stay literal' 'USER_ROLES={"admin":["Admin",1,"1"]}' "$(grep '^USER_ROLES=' "$warmed" 2>/dev/null)"
+same 'a single-quoted JSON value arrives without the quotes' 'USER_ROLES={"admin":["Admin",1,"1"]}' "$(grep '^USER_ROLES=' "$warmed" 2>/dev/null)"
+same 'a plain value arrives unchanged' 'MAIL_FROM_NAME=Funkfeuer Wien & Co' "$(grep '^MAIL_FROM_NAME=' "$warmed" 2>/dev/null)"
 same 'warm-up does not get the caller environment' '' "$(grep '^STUB_CALLER_ONLY=' "$warmed" 2>/dev/null)"
 same 'PHP-FPM is reloaded once' 'reload' "$(cat "$work/reloads" 2>/dev/null)"
 
@@ -215,6 +217,14 @@ cp "$envfile" "$work/env.good"
 restore_env='rm -f "$envfile"; cp "$work/env.good" "$envfile"'
 refused_setup 'missing env file' 'rm "$envfile"' "$restore_env"
 refused_setup 'env line that is not KEY=value' 'echo "export FOO=bar" >> "$envfile"' "$restore_env"
+# PHP-FPM gets the file through systemd (EnvironmentFile), which treats quotes and backslashes specially.
+# Only values that both read the same way are allowed: plain values without quotes or backslashes, or a whole
+# value in single quotes.
+refused_setup 'env value with an unquoted double quote' "echo 'USER_ROLES={\"a\":1}' >> \"\$envfile\"" "$restore_env"
+refused_setup 'env value with a backslash' "echo 'LDAP_SERVICE_PASSWORD=a\\b' >> \"\$envfile\"" "$restore_env"
+refused_setup 'env value in double quotes' "echo 'MAIL_FROM_NAME=\"Funkfeuer\"' >> \"\$envfile\"" "$restore_env"
+refused_setup 'env value with a single quote inside single quotes' "echo \"MAIL_FROM_NAME='a'b'\" >> \"\$envfile\"" "$restore_env"
+refused_setup 'env value with a space at the end' "echo 'MAIL_FROM_NAME=a ' >> \"\$envfile\"" "$restore_env"
 refused_setup 'env without DATABASE_URL' 'sed -i /^DATABASE_URL=/d "$envfile"' "$restore_env"
 refused_setup 'env with a shared APP_CACHE_DIR' 'echo APP_CACHE_DIR=/var/cache/redeemer >> "$envfile"' "$restore_env"
 refused_setup 'env with APP_ENV=dev' 'sed -i s/^APP_ENV=prod/APP_ENV=dev/ "$envfile"' "$restore_env"
