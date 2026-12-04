@@ -69,8 +69,10 @@ check fail 'private key' 'touch config/server.key'
 check fail 'SQL dump' 'touch dump.sql'
 check fail 'symlink' 'ln -s /etc/passwd public/passwd'
 # Many entries: guards against SIGPIPE false negatives of `grep -q` with pipefail.
-check pass 'large archive' 'mkdir -p src/Big && for i in $(seq 1 3000); do : > "src/Big/File$i.php"; done'
-check fail 'large archive without REVISION' 'rm REVISION && mkdir -p src/Big && for i in $(seq 1 3000); do : > "src/Big/File$i.php"; done'
+# shellcheck disable=SC2016 # the snippet runs later inside the archive tree
+many='mkdir -p src/Big && for i in $(seq 1 3000); do : > "src/Big/File$i.php"; done'
+check pass 'large archive' "$many"
+check fail 'large archive without REVISION' "rm REVISION && $many"
 
 # Tampered bytes and a wrong top-level directory.
 make_archive ':'

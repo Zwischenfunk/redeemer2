@@ -30,7 +30,7 @@ archive=$top.tar.gz
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 stage=$out/.build-$version
-rm -rf "$stage" "$out/$archive" "$out/$archive.sha256"
+rm -rf "${stage:?}" "${out:?}/$archive" "$out/$archive.sha256"
 mkdir -p "$stage/$top"
 trap 'rm -rf "$stage"' EXIT
 

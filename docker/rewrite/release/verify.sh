@@ -26,6 +26,7 @@ top="redeemer-$version"
 [ -f "$archive.sha256" ] || fail "checksum file not found: $archive.sha256"
 
 # The checksum file must name exactly this archive (sha256sum format, relative file name).
+# shellcheck disable=SC2015 # fail exits, so A && B || fail is safe
 [ "$(wc -l < "$archive.sha256")" -eq 1 ] && grep -Eqx "[0-9a-f]{64}  ${name//./\\.}" "$archive.sha256" \
     || fail "checksum file is not exactly one line '<sha256>  $name'"
 (cd "$dir" && sha256sum --check --strict --quiet "$name.sha256") || fail "checksum mismatch"
