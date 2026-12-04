@@ -139,7 +139,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # The maintainer can add required reviewers to this environment (app/docs/release.md, "Maintainer steps").
-    environment: release
+    environment:
+      name: release
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
     permissions:
       contents: write
     env:
