@@ -1,5 +1,5 @@
 .PHONY: rewrite-up rewrite-test rewrite-probe rewrite-down rewrite-lint rewrite-audit rewrite-qa \
-	release-version-required rewrite-release rewrite-release-verify rewrite-release-selftest rewrite-release-smoke
+	rewrite-release-version-required rewrite-release rewrite-release-verify rewrite-release-selftest rewrite-release-smoke
 
 # Isolated rewrite stack, see app/docs/teststack.md
 REWRITE = docker compose -p redeemer-rewrite -f compose.rewrite.yaml
@@ -57,18 +57,22 @@ REWRITE_SMOKE = docker compose -p redeemer-release-smoke -f compose.rewrite.yaml
 REWRITE_SMOKE_HTTP_PORT ?= 18482
 REWRITE_SMOKE_MAIL_UI_PORT ?= 18483
 
-release-version-required:
+# Stops the release targets early when VERSION is missing
+rewrite-release-version-required:
 	@test -n "$(VERSION)" || { echo "VERSION is required, e.g. make $(MAKECMDGOALS) VERSION=1.2.3" >&2; exit 2; }
 
 # Builds $(RELEASE_DIR)/redeemer-VERSION.tar.gz(.sha256) from COMMIT with the locked production vendor/, then verifies it
-rewrite-release: release-version-required
+rewrite-release: rewrite-release-version-required
 	$(REWRITE) build php
 	REWRITE="$(REWRITE)" docker/rewrite/release/build.sh "$(VERSION)" "$(COMMIT)" "$(RELEASE_DIR)"
-	docker/rewrite/release/verify.sh "$(RELEASE_ARCHIVE)" "$$(git rev-parse --verify "$(COMMIT)^{commit}")"
+	$(MAKE) --no-print-directory rewrite-release-verify
 
-# Checks checksum, file list, forbidden content and REVISION (= COMMIT) of an existing archive
-rewrite-release-verify: release-version-required
-	docker/rewrite/release/verify.sh "$(RELEASE_ARCHIVE)" "$$(git rev-parse --verify "$(COMMIT)^{commit}")"
+# Checks checksum, file list, forbidden content and REVISION (= COMMIT) of an existing archive.
+# COMMIT is resolved first in its own command, so an unknown COMMIT stops the target.
+rewrite-release-verify: rewrite-release-version-required
+	@commit=$$(git rev-parse --verify --quiet "$(COMMIT)^{commit}") || { echo "COMMIT '$(COMMIT)' is not a known commit" >&2; exit 1; }; \
+		echo "docker/rewrite/release/verify.sh $(RELEASE_ARCHIVE) $$commit"; \
+		docker/rewrite/release/verify.sh "$(RELEASE_ARCHIVE)" "$$commit"
 
 # Proves with synthetic archives that the verification rejects forbidden content, and checks the tag and
 # release-notes helpers of the release workflow (no Docker needed)
@@ -77,6 +81,6 @@ rewrite-release-selftest:
 	docker/rewrite/release/publish-selftest.sh "$(RELEASE_DIR)/publish-selftest"
 
 # Verifies, unpacks and boots the archive in its own stack under /wien/ (no Composer), checks login and blocked paths, tears down
-rewrite-release-smoke: release-version-required
+rewrite-release-smoke: rewrite-release-version-required
 	REWRITE="$(REWRITE_SMOKE)" REWRITE_HTTP_PORT="$(REWRITE_SMOKE_HTTP_PORT)" REWRITE_MAIL_UI_PORT="$(REWRITE_SMOKE_MAIL_UI_PORT)" \
 		docker/rewrite/release/smoke.sh "$(RELEASE_ARCHIVE)" "$(RELEASE_DIR)/smoke"

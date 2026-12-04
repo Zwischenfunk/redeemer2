@@ -6,6 +6,8 @@
 # Checks: the SHA-256 file next to the archive, the top-level directory, the required runtime files,
 # the identity file REVISION (version, 40-hex commit, optional expected commit) and the absence of
 # development and local content. Exit code 0 means the archive is acceptable, 1 means it is not.
+# When EXPECTED_COMMIT_SHA is given, it must be a full 40-hex SHA: an empty value (e.g. from a failed
+# `git rev-parse` in the caller) fails instead of skipping the commit check.
 set -euo pipefail
 
 fail() {
@@ -15,7 +17,10 @@ fail() {
 
 [ $# -ge 1 ] && [ $# -le 2 ] || fail "usage: verify.sh <dir>/redeemer-VERSION.tar.gz [EXPECTED_COMMIT_SHA]"
 archive=$1
-expected_commit=${2:-}
+expected_commit=${2-}
+if [ $# -eq 2 ] && [[ ! $expected_commit =~ ^[0-9a-f]{40}$ ]]; then
+    fail "EXPECTED_COMMIT_SHA '$expected_commit' is not a full 40-hex SHA"
+fi
 name=$(basename "$archive")
 dir=$(dirname "$archive")
 

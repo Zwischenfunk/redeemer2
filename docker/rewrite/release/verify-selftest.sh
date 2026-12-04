@@ -74,6 +74,10 @@ many='mkdir -p src/Big && for i in $(seq 1 3000); do : > "src/Big/File$i.php"; d
 check pass 'large archive' "$many"
 check fail 'large archive without REVISION' "rm REVISION && $many"
 
+# An explicitly given but empty expected commit (e.g. a failed `git rev-parse` in the caller) must not skip the check.
+make_archive ':'
+if "$here/verify.sh" "$work/$top.tar.gz" "" >/dev/null 2>&1; then echo "FAIL empty expected commit passed"; failures=$((failures + 1)); else echo "ok   empty expected commit"; fi
+
 # Tampered bytes and a wrong top-level directory.
 make_archive ':'
 printf 'x' >> "$work/$top.tar.gz"

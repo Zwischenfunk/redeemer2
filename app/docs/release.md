@@ -75,6 +75,9 @@ If GitHub answers the dist downloads with HTTP 403 (anonymous rate limit), set `
 * no forbidden content (see "Contents"), `vendor/composer/installed.json` says `"dev": false` and lists no dev packages;
 * `REVISION` has the version of the file name and a full 40-hex commit, equal to `EXPECTED_COMMIT` if given.
 
+A given `EXPECTED_COMMIT` must be a full 40-hex SHA; an empty value fails and never skips the commit check.
+`make rewrite-release-verify` resolves `COMMIT` first and stops if it is not a known commit.
+
 Manual check of a download: `sha256sum -c redeemer-VERSION.tar.gz.sha256` in the download directory.
 
 ### Smoke test
