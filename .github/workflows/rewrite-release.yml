@@ -77,6 +77,9 @@ jobs:
         with:
           persist-credentials: false
       - name: make rewrite-release (retries transient download errors)
+        env:
+          # Read-only job token against the anonymous GitHub download limit (HTTP 403); tag runs only, never in PRs.
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
         run: |
           for attempt in 1 2 3; do
             if make rewrite-release VERSION="$VERSION" COMMIT="$GITHUB_SHA"; then exit 0; fi

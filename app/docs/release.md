@@ -61,6 +61,8 @@ Any failed check makes the target fail (make exits 2; the scripts in `docker/rew
 `VERSION` is required (`x.y.z` or `x.y.z-suffix`, without `v`).
 The build uses the compose command `REWRITE` (like the other `rewrite-*` targets) for the `composer` container.
 Behind a TLS-inspecting proxy, set `CA_CERT_FILE` to the proxy CA (PEM); the build mounts it for the downloads.
+If GitHub answers the dist downloads with HTTP 403 (anonymous rate limit), set `COMPOSER_AUTH`, e.g.
+`COMPOSER_AUTH='{"github-oauth":{"github.com":"'"$(gh auth token)"'"}}'`; the build passes it to Composer only.
 
 ### Verification
 
@@ -128,7 +130,7 @@ it never deploys to or activates a server.
 |---|---|---|
 | `prepare` | – | The tag has the format `vX.Y.Z[-suffix]` (`docker/rewrite/release/tag-version.sh`), the tagged commit is reachable from `origin/main`, and no release for the tag exists yet. |
 | `qa` | `prepare` | Calls `rewrite-qa.yml` for the tagged commit: `static` (`make rewrite-lint`, includes `make rewrite-release-selftest`), `audit` (`make rewrite-audit`), `test` (`make rewrite-test`, full PHPUnit suite on the synthetic stack). |
-| `build` | `prepare` | `make rewrite-release VERSION=… COMMIT=<tag commit>` (up to 3 attempts against transient Composer/GitHub download errors), `make rewrite-release-selftest`, `make rewrite-release-verify`. Uploads the archive and the `.sha256` file as the artifact `redeemer-VERSION` and gives the SHA-256 as the job output `sha256`. This is the only job that builds the archive. |
+| `build` | `prepare` | `make rewrite-release VERSION=… COMMIT=<tag commit>` (with the read-only job token as `COMPOSER_AUTH`, up to 3 attempts against transient Composer/GitHub download errors), `make rewrite-release-selftest`, `make rewrite-release-verify`. Uploads the archive and the `.sha256` file as the artifact `redeemer-VERSION` and gives the SHA-256 as the job output `sha256`. This is the only job that builds the archive. |
 | `smoke` | `build` | Downloads the artifact, checks that the `.sha256` file is the build output and that `sha256sum -c` passes, then `make rewrite-release-smoke` boots the unpacked archive under `/wien/`. |
 | `publish` | `prepare`, `qa`, `build`, `smoke` | Runs only for tag refs, in the environment `release`, and is the only job with `contents: write`. Downloads the same artifact, compares its SHA-256 and `.sha256` file with the `sha256` output of `build`, runs `verify.sh` against the tagged commit, writes the notes with `docker/rewrite/release/release-notes.sh` and runs `gh release create --verify-tag`. It fails if a release for the tag exists, so published bytes are never replaced. |
 

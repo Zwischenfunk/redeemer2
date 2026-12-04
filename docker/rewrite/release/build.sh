@@ -6,6 +6,7 @@
 # Env:   REWRITE  compose command whose `composer` service installs vendor/
 #                 (default: docker compose -p redeemer-rewrite -f compose.rewrite.yaml)
 #        CA_CERT_FILE  optional PEM file with the CA of a TLS-inspecting proxy, used for the downloads
+#        COMPOSER_AUTH optional Composer auth JSON (e.g. a read-only GitHub token against download rate limits)
 set -euo pipefail
 
 fail() {
@@ -40,13 +41,18 @@ git archive --format=tar "$commit:app" -- "${app_paths[@]}" "${app_excludes[@]}"
 git archive --format=tar "$commit" -- LICENSE | tar -x -C "$stage/$top"
 
 # Optional extra CA for a TLS-inspecting proxy (CA_CERT_FILE on the host); not needed in GitHub Actions.
-ca_args=()
+run_args=()
 if [ -n "${CA_CERT_FILE:-}" ]; then
-    ca_args=(-v "$CA_CERT_FILE:/etc/redeemer-build-ca.pem:ro" -e SSL_CERT_FILE=/etc/redeemer-build-ca.pem)
+    run_args=(-v "$CA_CERT_FILE:/etc/redeemer-build-ca.pem:ro" -e SSL_CERT_FILE=/etc/redeemer-build-ca.pem)
+fi
+# Composer reads the auth JSON from the environment; it never gets into the archive.
+if [ -n "${COMPOSER_AUTH:-}" ]; then
+    export COMPOSER_AUTH
+    run_args+=(-e COMPOSER_AUTH)
 fi
 
 # Production vendor/ from the lock file only; no scripts, so nothing from the tree runs during the build.
-$rewrite run --rm --no-deps "${ca_args[@]}" -v "$stage/$top:/build" -w /build composer \
+$rewrite run --rm --no-deps "${run_args[@]}" -v "$stage/$top:/build" -w /build composer \
     composer install --no-dev --no-interaction --no-progress --prefer-dist --classmap-authoritative --no-scripts
 composer_version=$($rewrite run --rm --no-deps composer composer --version --no-ansi 2>/dev/null | sed -n 's/^Composer version \([^ ]*\).*/\1/p')
 
