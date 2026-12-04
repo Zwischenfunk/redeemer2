@@ -51,12 +51,6 @@ final class PublicNetworkGuard
         return inet_ntop($packed) ?: null;
     }
 
-    /** True when {@see canonicalPublic()} accepts the address. */
-    public function allows(string $ip): bool
-    {
-        return null !== $this->canonicalPublic($ip);
-    }
-
     /** Compares the network prefix byte-wise; an IPv4 address never matches an IPv6 block and the other way round. */
     private static function inBlock(string $packed, string $cidr): bool
     {

@@ -60,14 +60,13 @@ final class PublicNetworkGuardTest extends TestCase
     public function testFirstAndLastAddressOfEveryDeniedBlockAreRefused(string $ip): void
     {
         self::assertNull((new PublicNetworkGuard())->canonicalPublic($ip));
-        self::assertFalse((new PublicNetworkGuard())->allows($ip));
     }
 
     /** Symfony adds entries to its list with security releases; the guard must keep covering all of them. */
     #[DataProvider('symfonyPrivateSubnetEnds')]
     public function testEverySymfonyPrivateSubnetIsCovered(string $ip): void
     {
-        self::assertFalse((new PublicNetworkGuard())->allows($ip));
+        self::assertNull((new PublicNetworkGuard())->canonicalPublic($ip));
     }
 
     /** @return iterable<string, array{string}> */
@@ -98,7 +97,7 @@ final class PublicNetworkGuardTest extends TestCase
     {
         $guard = new PublicNetworkGuard();
         foreach (['1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff', '4000::', '8000::1', 'a000::1', 'e000::1'] as $ip) {
-            self::assertFalse($guard->allows($ip), $ip);
+            self::assertNull($guard->canonicalPublic($ip), $ip);
         }
     }
 
@@ -146,7 +145,7 @@ final class PublicNetworkGuardTest extends TestCase
     #[DataProvider('transitionForms')]
     public function testTransitionAddressesAreRefusedOutright(string $form): void
     {
-        self::assertFalse((new PublicNetworkGuard())->allows($form));
+        self::assertNull((new PublicNetworkGuard())->canonicalPublic($form));
     }
 
     public function testReturnsTheCanonicalFormForDialing(): void
