@@ -605,12 +605,17 @@ Open operator points (section 9; a blocker must be answered before #11 goes to p
 - O-11: which further legacy read URLs and mail links must stay (A-6; the kept list is pinned by `LegacyUrlTest`).
 - O-12: should a handover proposal keep showing name and e-mail of any member?
 - O-13: scripts or cron jobs that call `php verifymail.php` (alias for `app:mailbox:verify`).
+- O-14 (blocker): can the legacy system stay available until the switch; if not, who runs a maintenance mode
+  without writes during the cutover (`deployment.md`, section 4)?
 - No rate limit on the password reset (7.2) and on the mailbox probe (7.4).
 - Test run against the original schema dump (`REWRITE_SCHEMA_FILE`, see `teststack.md`): not done for #10; the
   #10 tests ran only on the fixture schema. Maintainer step in an environment that is authorised to hold the dump.
 - Release evidence of #10: at acceptance time no `v*` tag was pushed, so the link to a green release run, the
   download assets and the released commit id were not recorded. Maintainer step: push the first tag and record them
   in `release.md` (Evidence).
+- Deployment of #11 (`deployment.md`): installer, rollback and guide are demonstrated only in the isolated stack
+  (`make rewrite-deploy-demo`). The one-time setup of the target server, the first install there and the owner
+  approvals of the cutover checklist (`deployment.md`, section 4) are open operator steps.
 
 
 ## 8. Vorhandene Evidenz im Altbestand
@@ -658,6 +663,7 @@ werden. Wo „Blocker“ steht, darf #11 nicht ohne Antwort in Produktion gehen.
 | O-11 | Welche alten Lese-URLs und Mail-Links müssen bestehen bleiben (A-6)? | Weiterleitungsliste | Nein |
 | O-12 | Soll ein Übergabevorschlag weiterhin Name und E-Mail eines beliebigen Mitglieds anzeigen (`mailto:`-Link, NODE-10/11)? | Erfolgstext der Vorschlagsseite | Nein |
 | O-13 | Welche Skripte oder Cronjobs rufen `php verifymail.php …` auf? | Ob ein Alias `verifymail` für `app:mailbox:verify` nachgerüstet wird (MAIL-06, EXT-06, A-12) | Nein |
+| O-14 | Can the legacy system stay available until the switch? If not, who runs a maintenance mode without writes during the cutover, and for how long? | Cutover plan of #11 (`deployment.md`, section 4) | Ja |
 
 ## 10. Abnahmeregel für #10
 
