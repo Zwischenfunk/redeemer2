@@ -1,0 +1,26 @@
+{% extends 'base.html.twig' %}
+
+{% set label = kind == 'device' ? 'IPv4 Adresse weitergeben' : 'IPv6 Adresse weitergeben' %}
+
+{% block title %}{{ label }}{% endblock %}
+
+{% block body %}
+    <h1>{{ label }}</h1>
+    <p>{{ kind == 'device' ? subject.ip : subject.ip6 }}</p>
+    {% if message %}
+        <div role="alert" data-status="rejected"><p>{{ message }}</p></div>
+    {% endif %}
+    <form method="post" action="{{ path('app_home', {section: 'devices', action: kind == 'device' ? 'move' : 'move6', id_nodes: node.id, id: subject.id}) }}" data-form="{{ kind }}-move">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token(kind ~ '_move') }}">
+        <label for="f-id_nodes">{{ kind == 'device' ? 'Device ' ~ subject.name : 'Adresse ' ~ subject.ip6 }} verschieben in Knoten:</label>
+        <select id="f-id_nodes" name="id_nodes" {{ errors.id_nodes is defined ? 'aria-invalid="true"' }}>
+            {% for id, name in targets %}
+                <option value="{{ id }}" {{ target == id ~ '' ? 'selected' }}>{{ name }}</option>
+            {% endfor %}
+        </select>
+        {% if errors.id_nodes is defined %}<span class="error">{{ errors.id_nodes }}</span>{% endif %}
+        {% if kind == 'device' %}<p><small>Die IPv6-Adressen des Devices gehen mit; NodeMaster wird abgeschaltet.</small></p>{% endif %}
+        <button type="submit">Verschieben</button>
+        <a href="{{ path('app_home', {section: 'devices', id_nodes: node.id}) }}">Nicht verschieben und zurück zu {{ node.name }}</a>
+    </form>
+{% endblock %}

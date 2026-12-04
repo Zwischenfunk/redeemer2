@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Infrastructure\MemberDashboard;
 use App\Security\BrowserAuthenticator;
 use App\Security\MemberIdentity;
+use App\Web\DevicePages;
 use App\Web\MemberPages;
 use App\Web\NodePages;
 use App\Web\PasswordResetPages;
@@ -20,7 +21,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 final class HomeController extends AbstractController
 {
     #[Route('/', name: 'app_home', methods: ['GET', 'POST'])]
-    public function home(Request $request, BrowserAuthenticator $login, Security $security, Connection $db, UrlGeneratorInterface $urls, MemberDashboard $dashboard, MemberPages $memberPages, NodePages $nodePages, PasswordResetPages $passwordReset): Response
+    public function home(Request $request, BrowserAuthenticator $login, Security $security, Connection $db, UrlGeneratorInterface $urls, MemberDashboard $dashboard, MemberPages $memberPages, NodePages $nodePages, DevicePages $devicePages, PasswordResetPages $passwordReset): Response
     {
         $urls->getContext()->setBaseUrl($request->getBasePath());
         $query = $request->query->all();
@@ -63,6 +64,9 @@ final class HomeController extends AbstractController
         }
         if ('nodes' === $section) {
             return $nodePages->handle($request, $member);
+        }
+        if (in_array($section, ['devices', 'ip6', 'v642'], true)) {
+            return $devicePages->handle($request, $member, $section);
         }
         if ($request->isMethod('POST')) {
             throw new MethodNotAllowedHttpException(['GET', 'HEAD']);

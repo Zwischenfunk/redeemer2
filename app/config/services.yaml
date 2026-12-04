@@ -17,6 +17,7 @@ services:
             - '../src/Security/MemberIdentity.php'
             - '../src/Member/{Actor,Profile,Permission,Outcome,Status,SearchFilter,Denied,NotFound,BackendFailure}.php'
             - '../src/Node/{Node,Proposal,ProposalKind,Rejected}.php'
+            - '../src/Device/{Device,Address,DeviceRules}.php'
             # Value classes, helpers and objects that exist once per request or per connection are no services.
             - '../src/Mailbox/{CachedVerdict,MailboxAddress,MailboxStatus,MailHost,MailRoutes,Nanoseconds,ReplyText,ResultCode,SessionShortTermState,ShortTermResult,SmtpFailure,SmtpReply,SmtpSession,StreamSmtpChannel,Verdict}.php'
 
