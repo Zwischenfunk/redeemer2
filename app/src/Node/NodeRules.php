@@ -5,8 +5,8 @@ namespace App\Node;
 /** The rules of the legacy node form (index.php, js/main.js), enforced on the server. */
 final class NodeRules
 {
-    /** Upper and lower case as in the legacy check. Any such label keeps "<device>.<name>.wien.funkfeuer.at" a valid domain name. */
-    private const NAME = '/^[a-z0-9]([a-z0-9-]{0,23}[a-z0-9])?$/i';
+    /** Upper and lower case as in the legacy check. Any such label keeps "<device>.<name>.wien.funkfeuer.at" a valid domain name. Devices and addresses use it too. */
+    public const NAME = '/^[a-z0-9]([a-z0-9-]{0,23}[a-z0-9])?$/i';
     private const NUMBER = '/^[0-9]{1,3}([.,][0-9]{1,9})?$/';
     private const MAXIMUM = [
         'gps_lat_deg' => 90, 'gps_lat_min' => 59, 'gps_lat_sec' => 59.999,

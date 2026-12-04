@@ -1,0 +1,21 @@
+{% extends 'base.html.twig' %}
+
+{% set token = {devices: 'device', ip6: 'ip6', v642: 'v642'}[section] %}
+
+{% block title %}Löschen{% endblock %}
+
+{% block body %}
+    <h1>{{ section == 'ip6' ? 'IPv6-Adresse löschen' : 'Device löschen' }}</h1>
+    {% if section == 'ip6' %}
+        <p>Soll die IPv6-Adresse {{ subject.ip6 }}{{ subject.name ? ' (' ~ subject.name ~ ')' }} auf dem Node {{ node.name }} gelöscht werden?</p>
+    {% elseif section == 'v642' %}
+        <p>Soll das v642-Device {{ subject.name }} ({{ subject.ip }}) auf dem Node {{ node.name }} mit allen seinen IPv6-Adressen gelöscht werden? Die IPv4-Adresse wird wieder frei.</p>
+    {% else %}
+        <p>Soll das Device {{ subject.name }} ({{ subject.ip }}) auf dem Node {{ node.name }} gelöscht werden? Die IPv4-Adresse wird wieder frei; die IPv6-Adressen des Devices bleiben auf dem Node.</p>
+    {% endif %}
+    <form method="post" action="{{ path('app_home', {section: section, action: 'delete', id_nodes: node.id, id: subject.id}) }}" data-form="{{ token }}-delete">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token(token ~ '_delete') }}">
+        <button type="submit">Löschen</button>
+        <a href="{{ path('app_home', {section: 'devices', id_nodes: node.id}) }}">Abbrechen</a>
+    </form>
+{% endblock %}

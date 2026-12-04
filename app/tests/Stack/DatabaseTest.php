@@ -41,7 +41,7 @@ final class DatabaseTest extends StackTestCase
 
     public function testFreePoolsExistForMainAndV642(): void
     {
-        $free = $this->db()->fetchAllKeyValue("SELECT usage, count(*) FROM ips WHERE id_devices IS NULL AND usage IN ('main', 'v642') GROUP BY usage");
+        $free = $this->db()->fetchAllKeyValue("SELECT usage, count(*) FROM ips WHERE id_devices IS NULL AND usage IN ('main', 'v642') GROUP BY usage ORDER BY usage");
 
         self::assertSame(['main' => 20, 'v642' => 20], array_map('intval', $free));
     }

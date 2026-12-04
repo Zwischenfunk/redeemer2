@@ -1,0 +1,75 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Devices {{ node.name }}{% endblock %}
+
+{# Last seen as in the legacy list: "unknown" if never, the date only at midnight. #}
+{% macro seen(row) %}
+    <td{{ row.online ? ' class="online-good"' }}>{% if row.last_seen is null %}unknown{% elseif row.last_seen|date('H:i') == '00:00' %}{{ row.last_seen|date('Y-m-d') }}{% else %}{{ row.last_seen|date('Y-m-d H:i') }}{% endif %}</td>
+{% endmacro %}
+
+{% macro link(section, action, node, id, label, title) %}<a href="{{ path('app_home', {section: section, action: action, id_nodes: node.id}|merge(id ? {id: id} : {})) }}" data-action="{{ action }}"{{ title ? (' title="' ~ title ~ '"')|raw }}>{{ label }}</a>{% endmacro %}
+
+{% macro smokeping(enabled, href) %}<td>{% if enabled %}<a href="{{ href }}" target="smokeping">ja</a>{% else %}nein{% endif %}</td>{% endmacro %}
+
+{% set master = '<span class="nodemaster" title="NodeMasterIP" aria-label="NodeMasterIP">⬇</span>' %}
+
+{% block body %}
+    <h1>Node: <strong>{{ node.name }}</strong></h1>
+    <p>Devices [{{ _self.link('devices', 'insert', node, null, 'hinzufügen') }}]</p>
+    <details>
+        <summary>Hilfe zu Devices</summary>
+        <p>Muss: Name, Smokeping. Automatisch: IP-Adresse (die nächste freie Adresse des Pools). Optional: SSID, Antenne, Hardware, MAC.</p>
+        <p>Löschen gibt die IPv4-Adresse frei; die IPv6-Adressen des Devices bleiben auf dem Node.
+            Verschieben bringt das Device mit seiner IPv4-Adresse und seinen IPv6-Adressen auf einen anderen eigenen Node.</p>
+    </details>
+    <table data-section="ipv4">
+        <thead><tr><th>Name</th><th>Antenne</th><th>Hardware</th><th>SSID</th><th>MAC</th><th>SmokePing</th><th>Zuletzt online</th><th>IP</th><th colspan="2">Aktionen</th></tr></thead>
+        <tbody>
+            {% for device in devices %}
+                {% set v642 = device.usage == 'v642' %}
+                <tr data-device-id="{{ device.id }}" data-kind="{{ v642 ? 'v642' : 'main' }}"{{ v642 ? ' class="v642"' }}>
+                    <td>{{ _self.link(v642 ? 'v642' : 'devices', 'update', node, device.id, device.name) }}{{ device.nodemaster ? master|raw }}</td>
+                    {#- Optional columns in one line, so the cells read as in the legacy list. -#}
+                    <td>{{ device.antenna }}</td><td>{{ device.hardware }}</td><td>{{ device.ssid }}</td><td>{{ device.mac }}</td>
+                    {{ _self.smokeping(device.smokeping, v642 ? '/olsr2/smokeping/?target=' ~ node.name ~ '.' ~ device.name ~ '__v4' : 'smokeping/?target=' ~ node.name ~ '.' ~ device.name) }}
+                    {{ _self.seen(device) }}
+                    <td><a href="http://{{ device.ip }}/">{{ device.ip }}</a></td>
+                    <td>{{ _self.link(v642 ? 'v642' : 'devices', 'delete', node, device.id, 'Löschen') }}</td>
+                    <td>{% if movable and not v642 %}{{ _self.link('devices', 'move', node, device.id, 'Verschieben') }}{% endif %}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <p>IPv6-Adressen [{{ _self.link('ip6', 'insert', node, null, 'hinzufügen') }}]
+        {%- if may_add_v642 %} - [{{ _self.link('v642', 'insert', node, null, 'v642 anlegen') }}]{% endif %}</p>
+    <details>
+        <summary>Hilfe zu IPv6 und v642</summary>
+        <p>Eine IPv6-Adresse hängt am Node oder an einem Device des Nodes. Erlaubt sind EUI-64-Adressen aus 2a02:61:0:ff::/64 und der Userblock des Nodes (2a02:61:{{ '%x'|format(node.id) }}::/48).
+            Die Adresse eines Eintrags kann nicht mehr geändert werden; bitte den Eintrag löschen und neu anlegen.</p>
+        <p>v642 legt ein Device mit einer IPv4-Adresse aus dem v642-Pool und den zwei daraus abgeleiteten IPv6-Adressen an
+            (<a href="https://wiki.funkfeuer.at/wiki/Projekte/v642/IPv4_Support">Wiki</a>).</p>
+    </details>
+    <table data-section="ipv6">
+        <thead><tr><th>Name</th><th>Zuordnung</th><th>MAC</th><th>SmokePing</th><th>DNS</th><th>Zuletzt online</th><th>IPv6</th><th colspan="2">Aktionen</th></tr></thead>
+        <tbody>
+            {% for address in addresses %}
+                <tr data-ip6-id="{{ address.id }}" data-kind="{{ address.v642_pair ? 'v642' : 'main' }}"{{ address.v642_pair ? ' class="v642"' }}>
+                    <td>{% if address.v642_pair %}{{ _self.link('v642', 'update', node, address.id_devices, address.label) }}{% else %}{{ _self.link('ip6', 'update', node, address.id, address.label) }}{% endif %}{{ address.nodemaster ? master|raw }}</td>
+                    <td>{{ address.id_devices is null ? '(' ~ node.name ~ ')' : address.device }}</td>
+                    <td>{{ address.mac }}</td>
+                    {{ _self.smokeping(address.smokeping, '/olsr2/smokeping/?target=' ~ node.name ~ '.' ~ address.label) }}
+                    <td><input type="checkbox" disabled{{ address.dns_forward ? ' checked' }} aria-label="AAAA"><input type="checkbox" disabled{{ address.dns_reverse ? ' checked' }} aria-label="PTR"></td>
+                    {{ _self.seen(address) }}
+                    <td><a href="http://[{{ address.ip6 }}]/">{{ address.ip6 }}</a></td>
+                    {% if address.v642_pair %}
+                        <td>-</td><td>-</td>
+                    {% else %}
+                        <td>{{ _self.link('ip6', 'delete', node, address.id, 'Löschen') }}</td>
+                        <td>{% if movable and address.movable %}{{ _self.link('devices', 'move6', node, address.id, 'Verschieben') }}{% else %}-{% endif %}</td>
+                    {% endif %}
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

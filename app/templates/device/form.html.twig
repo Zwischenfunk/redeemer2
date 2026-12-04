@@ -1,0 +1,103 @@
+{% extends 'base.html.twig' %}
+
+{% set action = subject ? 'update' : 'insert' %}
+{% set section = {device: 'devices', ip6: 'ip6', v642: 'v642'}[kind] %}
+{% set title = {
+    device: subject ? 'Device bearbeiten' : 'Device anlegen',
+    ip6: subject ? 'IPv6-Adresse bearbeiten' : 'IPv6-Adresse anlegen',
+    v642: subject ? 'v642-Device bearbeiten' : 'v642-Device anlegen'
+}[kind] %}
+
+{% macro text(field, label, values, errors, attributes) %}
+    <dt><label for="f-{{ field }}">{{ label }}</label></dt>
+    <dd>
+        <input id="f-{{ field }}" name="{{ field }}" value="{{ values[field] ?? '' }}" {{ attributes|default('')|raw }} {{ errors[field] is defined ? 'aria-invalid="true"' }}>
+        {% if errors[field] is defined %}<span class="error">{{ errors[field] }}</span>{% endif %}
+    </dd>
+{% endmacro %}
+
+{% macro checkbox(field, label, values, hint) %}
+    <dt><label for="f-{{ field }}">{{ label }}</label></dt>
+    <dd><input id="f-{{ field }}" type="checkbox" name="{{ field }}" value="on" {{ values[field] ?? false ? 'checked' }}>{% if hint %} <small>{{ hint }}</small>{% endif %}</dd>
+{% endmacro %}
+
+{% macro error(field, errors) %}{% if errors[field] is defined %}<span class="error">{{ errors[field] }}</span>{% endif %}{% endmacro %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block body %}
+    <h1>{{ title }}</h1>
+    <p>Node: <strong><a href="{{ path('app_home', {section: 'devices', id_nodes: node.id}) }}">{{ node.name }}</a></strong></p>
+    {% if message %}
+        <div role="alert" data-status="rejected"><p>{{ message }}</p></div>
+    {% endif %}
+    <form method="post" action="{{ path('app_home', {section: section, action: action, id_nodes: node.id}|merge(subject ? {id: subject.id} : {})) }}"
+          data-form="{{ kind }}-{{ action }}" data-node="{{ node.id }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token(kind ~ '_' ~ action) }}">
+        <dl>
+            {% if kind == 'ip6' %}
+                <dt><label for="f-ids">Zuordnung</label></dt>
+                <dd>
+                    <select id="f-ids" name="ids" required {{ errors.ids is defined ? 'aria-invalid="true"' }}>
+                        <option value="">bitte wählen …</option>
+                        <option value="n-{{ node.id }}" {{ values.ids == 'n-' ~ node.id ? 'selected' }}>Node {{ node.name }}</option>
+                        {% for id, name in devices %}
+                            <option value="d-{{ id }}" data-name="{{ name }}" {{ values.ids == 'd-' ~ id ? 'selected' }}>Device {{ name }}.{{ node.name }}</option>
+                        {% endfor %}
+                    </select>
+                    {{ _self.error('ids', errors) }}
+                    <br><small>An einem Device trägt die Adresse den Namen des Devices.</small>
+                </dd>
+            {% endif %}
+            {{ _self.text('name', 'Name', values, errors, 'maxlength="25" required') }}
+            {% if kind == 'v642' %}
+                <dt><label for="f-id_ips">IPv4</label></dt>
+                <dd>
+                    <select id="f-id_ips" name="id_ips" required {{ errors.id_ips is defined ? 'aria-invalid="true"' }}>
+                        {% for id, ip in current %}
+                            <option value="{{ id }}" {{ values.id_ips == id ~ '' ? 'selected' }}>{{ ip }} - aktuell</option>
+                        {% endfor %}
+                        <option value="" {{ values.id_ips == '' ? 'selected' }}>{{ subject ? '-------------- oder wechseln zu:' : 'bitte eine freie IP wählen' }}</option>
+                        {% for id, ip in free %}
+                            <option value="{{ id }}" {{ values.id_ips == id ~ '' ? 'selected' }}>{{ ip }} - neu/frei</option>
+                        {% endfor %}
+                    </select>
+                    {{ _self.error('id_ips', errors) }}
+                    {% if not free %}<br><strong>Im v642-Pool ist keine Adresse mehr frei.</strong>{% endif %}
+                    {% if subject %}<br><small>Ein IP-Wechsel legt das Device neu an: Es bekommt eine neue ID, NodeMaster wird abgeschaltet und beide IPv6-Adressen werden neu abgeleitet.</small>{% endif %}
+                </dd>
+            {% else %}
+                {% if kind == 'ip6' %}
+                    {{ _self.text('mac', 'MAC', values, errors, 'maxlength="17"') }}
+                    {% if subject %}
+                        <dt><label for="f-ip6">IPv6</label></dt>
+                        <dd><input id="f-ip6" name="ip6" value="{{ subject.ip6 }}" readonly {{ errors.ip6 is defined ? 'aria-invalid="true"' }}> {{ _self.error('ip6', errors) }}
+                            <br><small>Die Adresse kann nicht geändert werden; bitte Eintrag löschen und neu anlegen.</small></dd>
+                    {% else %}
+                        {{ _self.text('ip6', 'IPv6', values, errors, 'size="40" required') }}
+                        <dd><button type="button" data-propose="eui64">EUI-64 aus der MAC</button> <button type="button" data-propose="userblock">Userblock des Nodes</button></dd>
+                    {% endif %}
+                {% endif %}
+                {{ _self.text('antenna', 'Antenne', values, errors, 'maxlength="255"') }}
+                {{ _self.text('hardware', 'Hardware', values, errors, 'maxlength="255"') }}
+                {{ _self.text('ssid', 'SSID', values, errors, 'maxlength="255"') }}
+                {% if kind == 'device' %}
+                    {{ _self.text('mac', 'MAC', values, errors, 'maxlength="17"') }}
+                {% endif %}
+            {% endif %}
+            {{ _self.checkbox('smokeping', 'Smokeping', values) }}
+            {% if kind != 'device' %}
+                {{ _self.checkbox('dns_forward', 'AAAA record', values) }}
+                {{ _self.checkbox('dns_reverse', 'PTR record', values) }}
+            {% endif %}
+            {% if subject %}
+                {{ _self.checkbox('nodemaster', 'NodeMaster', values, kind == 'device'
+                    ? 'Zweiten A-Record ohne Device-Name auf dieses Device setzen: ' ~ node.name ~ '.wien.funkfeuer.at'
+                    : 'Zweiten AAAA-Record ohne Device-Name auf diese Adresse setzen: ' ~ node.name ~ '.wien.funkfeuer.at') }}
+            {% endif %}
+        </dl>
+        <button type="submit"{{ kind == 'v642' and not subject and not free ? ' disabled' }}>{{ subject ? 'Ändern' : 'Hinzufügen' }}</button>
+        <a href="{{ path('app_home', {section: 'devices', id_nodes: node.id}) }}">Abbrechen</a>
+    </form>
+    {% if kind == 'ip6' %}<script src="{{ asset('assets/devices.js') }}" defer></script>{% endif %}
+{% endblock %}

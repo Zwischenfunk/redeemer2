@@ -10,8 +10,9 @@ use Symfony\Component\Ldap\Adapter\ExtLdap\EntryManager;
 use Symfony\Component\Ldap\Adapter\ExtLdap\UpdateOperation;
 
 /**
- * Tests that mutate members or nodes: the HTTP stack, PostgreSQL and LDAP are shared, so every test restores
- * members, members_roles, nodes, verify, their id sequences and all LDAP entries to the state it started from.
+ * Tests that mutate members, nodes, devices or addresses: the HTTP stack, PostgreSQL and LDAP are shared, so every
+ * test restores members, members_roles, nodes, devices, ips, ip6, verify, their id sequences and all LDAP entries to
+ * the state it started from.
  * (The mailbox check writes `verify` through the web server, outside any test transaction.)
  */
 abstract class HttpStackTestCase extends StackTestCase
@@ -19,7 +20,7 @@ abstract class HttpStackTestCase extends StackTestCase
     protected const PASSWORD = 'rewrite-test-only';
 
     /** Restored tables with an id and a sequence; a table comes before the tables it references. */
-    private const TABLES = ['nodes', 'members'];
+    private const TABLES = ['ip6', 'ips', 'devices', 'nodes', 'members'];
 
     /** @var array<string, list<array<string, mixed>>> */
     private array $rows = [];
@@ -62,8 +63,19 @@ abstract class HttpStackTestCase extends StackTestCase
         $db->beginTransaction();
         try {
             $db->executeStatement('DELETE FROM members_roles');
+            // The "created" and "changed" triggers would stamp restored rows; the others would change further rows.
             foreach (self::TABLES as $table) {
-                $this->restoreTable($table);
+                $db->executeStatement('ALTER TABLE '.$table.' DISABLE TRIGGER USER');
+            }
+            // Rows that reference others go first, so no foreign key blocks a delete.
+            foreach (self::TABLES as $table) {
+                $this->deleteNewRows($table);
+            }
+            foreach (array_reverse(self::TABLES) as $table) {
+                $this->restoreRows($table);
+            }
+            foreach (self::TABLES as $table) {
+                $db->executeStatement('ALTER TABLE '.$table.' ENABLE TRIGGER USER');
             }
             foreach ($this->memberRoles as $row) {
                 $db->executeStatement('INSERT INTO members_roles (id_roles, id_members) VALUES (?, ?)', [$row['id_roles'], $row['id_members']]);
@@ -79,29 +91,31 @@ abstract class HttpStackTestCase extends StackTestCase
         }
     }
 
-    private function restoreTable(string $table): void
+    private function deleteNewRows(string $table): void
+    {
+        $ids = array_map(intval(...), array_column($this->rows[$table], 'id'));
+        $this->db()->executeStatement('DELETE FROM '.$table.([] === $ids ? '' : ' WHERE id NOT IN ('.implode(',', $ids).')'));
+    }
+
+    private function restoreRows(string $table): void
     {
         $db = $this->db();
-        $rows = $this->rows[$table];
-        // The "created" and "changed" triggers would otherwise stamp the restored rows.
-        $db->executeStatement('ALTER TABLE '.$table.' DISABLE TRIGGER USER');
-        $db->executeStatement('DELETE FROM '.$table.' WHERE id NOT IN ('.implode(',', array_map(intval(...), array_column($rows, 'id'))).')');
         $current = [];
         foreach ($db->fetchAllAssociative('SELECT * FROM '.$table) as $row) {
             $current[$row['id']] = $row;
         }
-        foreach ($rows as $row) {
+        foreach ($this->rows[$table] as $row) {
             if (($current[$row['id']] ?? null) === $row) {
                 continue;
             }
             $columns = array_keys($row);
             $placeholders = implode(',', array_fill(0, count($columns), '?'));
+            // Every column except the key takes the saved value.
             $sets = implode(',', array_map(static fn (string $c) => $c.' = EXCLUDED.'.$c, array_filter($columns, static fn (string $c) => 'id' !== $c)));
             // DBAL would bind an untyped false as ''.
             $values = array_map(static fn (mixed $value) => is_bool($value) ? ($value ? 't' : 'f') : $value, array_values($row));
             $db->executeStatement(sprintf('INSERT INTO %s (%s) VALUES (%s) ON CONFLICT (id) DO UPDATE SET %s', $table, implode(',', $columns), $placeholders, $sets), $values);
         }
-        $db->executeStatement('ALTER TABLE '.$table.' ENABLE TRIGGER USER');
         $sequence = $this->sequences[$table];
         $db->executeQuery('SELECT setval(?, ?, ?)', [$table.'_id_seq', $sequence['last_value'], $sequence['is_called']], [2 => \Doctrine\DBAL\ParameterType::BOOLEAN]);
     }
