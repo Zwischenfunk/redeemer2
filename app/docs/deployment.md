@@ -181,7 +181,11 @@ addresses as trusted proxies, which is not set up yet.
 
 ### 1.7 Cron and command-line jobs
 
-Command-line jobs run through the installer, so they get the external configuration and the active release:
+The external configuration is readable only by root, and a plain `php bin/console` would neither see it nor know
+the active release. For that reason `redeemer-deploy console` exists: it runs `bin/console` of the active release
+as `www-data` with the external configuration only. Use it **only** for the jobs this guide or the release notes
+name (today: the mailbox probe `app:mailbox:verify`, and later the reminder job of O-4 if it is rebuilt), not for
+other console commands:
 
 ```sh
 sudo redeemer-deploy console app:mailbox:verify <email>
@@ -250,12 +254,14 @@ Do it at a time with few users. Have this guide and the release notes open.
 
 4. **Smoke checklist** (in a browser, logged out first). Tick every line:
 
-   - [ ] `https://<host>/wien/` shows the login form.
-   - [ ] Login with your own account works; the start page shows "Willkommen im Redeemer".
-   - [ ] Role check: an admin account sees the admin menu entries; a normal member account does not.
-   - [ ] Core read page: "Mein Profil" shows your name and e-mail address; a node list and one node page open.
-   - [ ] One controlled write that the board approved before, with your own account only: change one harmless
-         field of your profile (e.g. the place), save, check the new value, set the old value back.
+   - [ ] `https://<host>/wien/` shows the login form (fields "Nickname" and "Passwort", button "Anmelden").
+   - [ ] Login with your own account works; the start page shows "Willkommen im Redeemer!".
+   - [ ] Role check: an admin account sees the bar "Mitgliederverwaltung: Admin" with "Benutzer anlegen" and
+         "Mitglieder suchen"; a normal member account does not see it.
+   - [ ] Core read page: the menu entry "Benutzerdaten" opens the page "Benutzerdaten" with your nickname and
+         "E-Mail-Adresse"; the menu entry "Nodes" opens the node list, and one node page opens.
+   - [ ] One controlled write that the board approved before, with your own account only: on "Benutzerdaten"
+         change one harmless field (e.g. "Ort"), click "Speichern", check the new value, set the old value back.
    - [ ] `sudo redeemer-deploy status` names the new release as `current`.
 
 5. **Abort criteria.** Roll back at once ([section 3](#3-rollback)) if any of these happens after the switch:
@@ -340,6 +346,16 @@ Evidence of the run on branch `rewrite/11-installer` (archives built from commit
 | 5. Re-install B | `release ... is already active; nothing to do`, no reload. |
 | 6. Rollback | `current -> A`, `previous -> B`; profile and a new login work, served by A; `redeemer-deploy console` runs `bin/console` of A in `prod`. |
 | 7. Named rollback to B, install of A again | B active and served; the install of A re-uses the unpacked tree and makes A active again. |
+
+What the demo does **not** prove (**open, not passed**): it uses archives built locally with `make rewrite-release`
+and the installer from the working tree. No `v*` tag exists yet, so these steps of the guide are not tried:
+
+- downloading a real release asset and its `.sha256` from a GitHub release page (section 2, step 1);
+- getting the installer and the nginx snippet from a tag URL (sections 1.2 and 1.6);
+- the release notes as the source of the commit id (section 2, step 2).
+
+Maintainer and operator step: after the first `v*` tag, repeat the install on a test server with the published
+files and record the result here.
 
 The demo is not part of the CI: it builds two archives with Composer, which takes minutes. The CI runs
 `make rewrite-deploy-selftest` (part of `make rewrite-lint`): the installer on a simulated layout with synthetic
