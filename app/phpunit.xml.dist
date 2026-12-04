@@ -10,6 +10,10 @@
         <server name="KERNEL_CLASS" value="App\Kernel"/>
     </php>
     <testsuites>
+        <!-- Pure unit tests of the mailbox probe: no network, no stack; see docs/teststack.md -->
+        <testsuite name="mailbox">
+            <directory>tests/Mailbox</directory>
+        </testsuite>
         <!-- Needs the compose.rewrite.yaml stack (database, LDAP, Mailpit); see docs/teststack.md -->
         <testsuite name="stack">
             <directory>tests/Stack</directory>

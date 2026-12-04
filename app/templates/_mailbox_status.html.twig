@@ -1,0 +1,10 @@
+{#
+  Mailbox status of one e-mail address. The script assets/mailbox-status.js fills the element; the page loads that script once.
+  Keep "data-mail-status data-member-id data-address" in this order at the start: tests and the script rely on it.
+
+  Parameters (include with "only"):
+    address  the e-mail address to check (required; may be empty)
+    id       member id, or '' when there is none; the endpoint returns it unchanged
+    input    DOM id of the e-mail <input> whose content is checked while the member types (optional)
+#}
+<span data-mail-status data-member-id="{{ id }}" data-address="{{ address }}"{% if input|default('') != '' %} data-input="{{ input }}"{% endif %} data-url="{{ path('app_mailbox_status') }}" data-token="{{ csrf_token('mailbox_status') }}" role="status" aria-live="polite"></span>

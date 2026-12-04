@@ -249,8 +249,13 @@ MeetMe ist im Menü auskommentiert und deshalb **kein** Link (siehe EXCL-01).
 | A-5 | v642-Änderung kann das Gerät samt IPv6 neu erzeugen und verliert Geräte-ID und `nodemaster` | Änderung bricht mit klarer Meldung ab, solange weitere IPv6-Einträge am Gerät hängen | V642-03 |
 | A-6 | Alte Lese-URLs und Mail-Links | Nur ausgewählt abgebildet (Liste in #5/#7, für Nodes in Abschnitt 7.3; alles andere 404) | NAV-*, NODE-10 |
 | A-7 | LDAP/DB-Teilfehler bleiben teils still (Teilzustand) | Teilfehler werden explizit gemeldet; keine Mail, wenn die LDAP-ID-Zuordnung scheitert (wie bisher) | MEM-02, MEM-03, MEM-05, MEM-11 |
+| A-8 | `verifymail.php` nimmt GET und POST an, erlaubt jedem Mitglied `f=1` (neue Prüfung am Cache vorbei) und antwortet auch auf Fehler mit HTTP 200 | Nur `POST /mailbox-status` mit CSRF-Token (A-1); kein `force` im Browser, nur die CLI kennt `forcesmtp`; 401 (nicht angemeldet), 403 (Token), 400 (Adresse fehlt), 405 (andere Methoden); Antwort mit `Cache-Control: private, no-store`; der alte Pfad `verifymail.php` ist nicht abgebildet (A-6, 404) | MAIL-01 |
+| A-9 | Eingabe nur mit `FILTER_VALIDATE_EMAIL` geprüft; die Adresse wird nach PHP ein zweites Mal dekodiert (aus `+` wird ein Leerzeichen); Formatfehler (`000`) landen in `verify`; Adresse und Element-ID gehen ungekürzt in die Antwort | Strengere Eingabe: druckbares ASCII ohne `<`, `>`, `"`, höchstens 254 Zeichen (lokaler Teil 64, Domain 253), keine IP-Literal- und keine rein numerische Domain, sonst `000` ohne DNS-Abfrage und ohne Eintrag in `verify`; kein doppeltes Dekodieren; `mail` und `id` im JSON ohne Steuerzeichen und gekürzt (254 und 100 Zeichen); Zeilen in `verify` ohne Zeit oder Code gelten als nicht vorhanden | MAIL-01, MAIL-02, MAIL-03 |
+| A-10 | Die SMTP-Prüfung verbindet sich mit jeder Adresse, die das DNS nennt (auch privat, Loopback, Link-Local), hat keine Gesamtgrenze für die Dauer (bis 25 s je Antwort), schätzt mehrzeilige Antworten über die Puffergröße, sendet `MAIL FROM: <…>` mit Leerzeichen, übernimmt Antworttexte ungekürzt und setzt die Adresse ungeschützt in das Muster der `499`-Erkennung | Verbunden wird nur mit öffentlichen Unicast-Adressen (`PublicNetworkGuard`, doppelt geprüft, Ziel immer ein IP-Literal; Ablehnung = `996`); feste Grenzen: 5 MX-Hosts, 2 Adressen je Host, 6 Verbindungen, 5 s Verbindung, 10 s je Antwort, 30 s gesamt, 510 Oktette je Zeile, 32 Zeilen je Antwort, 16 KiB je Sitzung; Antworten werden bis zur Schlusszeile gelesen; `MAIL FROM:<…>` ohne Leerzeichen; Antworttexte ohne Steuerzeichen auf 300 Zeichen gekürzt; die `499`-Erkennung maskiert die Adresse | MAIL-02, MAIL-04 |
+| A-11 | Der Browser schreibt Serverantworten per `innerHTML` in die Seite (Markup aus fremden SMTP-Antworten würde ausgeführt); Symbole aus Font Awesome; `000` fällt auf das Standardsymbol; alle Zeilen der Suchliste fragen gleichzeitig an | Antworten erscheinen nur als Text (`textContent`, `title`); je Code ein Unicode-Symbol, eine Farbklasse und ein deutsches Textlabel statt Font Awesome; `000` und `002` zeigen beide „falsches Format“; `role="status"`; höchstens 4 gleichzeitige Anfragen; `001` wird höchstens 60-mal abgefragt (rund 2 min), dann „Zeitüberschreitung“; 401 und 403 haben eigene Meldungen | MAIL-02, MAIL-05 |
+| A-12 | `php verifymail.php <email> <id> <debug> <forcesmtp>`: der SMTP-Dialog (Debug) steht auf stdout und vermischt sich mit dem JSON; ein fehlendes Argument druckt einen Hinweis und endet mit Exit-Code 0; „wahr“ ist jeder Wert, der `== 1` ist | `php bin/console app:mailbox:verify <email> [<id>] [<debug>] [<forcesmtp>]` mit derselben Reihenfolge; stdout enthält genau eine JSON-Zeile, der Dialog geht bei `debug` = `1` nach stderr; Exit-Code 0 für jedes Prüfergebnis, ein fehlendes Argument ist ein Aufruffehler (≠ 0); nur der Wert `1` schaltet `debug` und `forcesmtp` ein; **kein** Alias `verifymail.php` (O-13) | MAIL-06, EXT-06 |
 
-Die Abweichungen betreffen Methode, Rechtekreis und Fehlerbehandlung, nicht
+Die Abweichungen betreffen Methode, Rechtekreis, Eingabeprüfung, Darstellung und Fehlerbehandlung, nicht
 die Sichtbarkeit von Bedienfunktionen. Weitere Abweichungen gibt es nicht;
 Altverhalten ohne Entscheidung (Abschnitt 7.1) wird bis zu einer Entscheidung
 1:1 übernommen.
@@ -288,7 +293,7 @@ Festlegungen, die über die Matrix hinausgehen:
 - **Superuser und E-Mail (MEM-07), gewollt:** Ein Superuser darf die E-Mail jedes Mitglieds ändern, etwa wenn eine Adresse
   dringend korrigiert werden muss. Das beruht auf Vertrauen und Sanktionen unter Menschen, nicht auf einer technischen
   Sperre; eine Rollenprüfung des Zielmitglieds wird bewusst nicht ergänzt.
-- **Mailstatus:** `data-mail-status`-Platzhalter bleibt für #8 offen.
+- **Mailstatus:** Der `data-mail-status`-Platzhalter wird seit #8 befüllt (Abschnitt 7.4).
 - **Konfiguration:** `USER_ROLES` (JSON), `MEMBER_SUBSCRIBE_MAIL`, `MAIL_FROM_NAME`, `PORTAL_URL` (siehe teststack.md). Ob der
   Standardwert von `USER_ROLES` der Produktion entspricht, ist offen (O-9), ebenso Mailrelay (O-5) und LDAP-ACLs (O-2).
 
@@ -346,6 +351,121 @@ Annahme, Rückgabe). Festlegungen, die über die Matrix hinausgehen:
 - **Offen (O-12):** Nach einem Vorschlag zeigt die Erfolgsseite wie bisher Name und E-Mail des Empfängers. Wer einen
   Node besitzt, kann so zu jeder ID oder jedem Nickname Name und E-Mail abfragen.
 
+### 7.4 Umsetzung in #8 (Mailboxstatus für Browser und CLI)
+
+The matrix rows MAIL-01..06 and EXT-06 are covered by PHPUnit tests against the real stack
+(`tests/Http/{MailboxStatusTest,MailboxStatusPagesTest}`, `tests/Stack/{MailboxCommandTest,DbalVerifyCacheTest,SessionLockTest}`),
+by unit tests of the check and of the SMTP probe (`tests/Mailbox/*`) and by fake-DOM tests of the script
+(`tests/Js/mailbox-status.test.cjs`). The matrix ID is in the comment of each test; the `Feature › Szenario` names in the
+Test column stay placeholders for #10. The status contract is the legacy behaviour of the reference state `2cb614b`
+(`verifymail.php`, `classes/VerifyMailbox.php`, `js/main.js`) as fixed in MAIL-01..06. The points below name what goes
+beyond it or differs (A-8 to A-12). Commands and a demo are in [teststack.md](teststack.md).
+
+- **Entry points:** `MailboxController` (browser, `POST /mailbox-status`, route `app_mailbox_status`) and `VerifyMailboxCommand`
+  (`app:mailbox:verify`) only translate input and output. Both call `App\Mailbox\MailboxChecker`, which owns the rules below.
+  The browser passes the member's session as short-term memory; the CLI passes none, as in the legacy script.
+- **Browser contract (MAIL-01, A-8):** Form fields `m` (address), `i` (opaque id of the caller, returned as `id`) and
+  `_csrf_token` (token id `mailbox_status`). Answers: 401 `{"error":"login required"}`, 403 `{"error":"invalid csrf token"}`,
+  400 `{"error":"missing address"}`, 405 for other methods. Every probe outcome is a 200 with `{mail, code, formatvalidation,
+  verbose, id, ca}` in this key order. `code` (three digits, also `"001"` and `"000"`) and `ca` are strings and
+  `formatvalidation` is a boolean, because the legacy script compares the codes as strings. Any logged-in member may ask
+  about any address, as before; impersonation does not matter here. The status is display only: saving a profile never
+  probes the address and does not depend on a result (`MemberProfileTest`).
+- **Contract version:** The status contract of this section (fields, codes, wait windows, error answers and the CLI line) is
+  version **2**. Version 1 is the legacy `verifymail.php` of the reference state (MAIL-01..06); version 2 adds the deviations
+  A-8 to A-12. The JSON keeps exactly the six legacy keys, because the script and possible CLI callers compare the field set.
+  So the version is not a JSON field: the browser endpoint sends it in the header `Mailbox-Status-Contract: 2` on every answer
+  (errors too), and `app:mailbox:verify --help` names it. The value is `MailboxStatus::CONTRACT_VERSION`. A change of a
+  field, a code, a wait window or an error answer needs a new version.
+- **Codes (MAIL-02):** The server produces `000` (format), `001` (check running), `250`, the reply codes of the remote server,
+  `498` (greylist wait, text `Greylist-Wartezeit: <N>sek`, `ca` `"0"`), `499` (the reply text says that the mailbox does not
+  exist), `994` (no MX record and the domain does not resolve, or a null MX), `996` (no usable address: not resolvable or
+  refused by the guard), `998` (every connection attempt failed) and `999` (the dialogue broke off or the peer did not speak
+  SMTP; text `failed: <line>`). As in the legacy PHP, nothing produces `002`, `995` and `997`; the script still maps them
+  (row MAIL-02). The own codes and the rule for server reply codes are in `App\Mailbox\ResultCode`. Symbol, colour class
+  and German label per code are in `assets/mailbox-status.js` and pinned by its test.
+- **Caches (MAIL-03):** Order: format, greylist wait of the session, short-term result or "running" marker of the session,
+  database row, probe. Windows (contract version 2): 5 min for a result, 92 s for the marker (a probe, DNS included, has a
+  hard limit of 45 s from its start, so the marker outlives it, as before), 15 min for the greylist wait and 30 days for a `verify` row
+  (`MailboxChecker::CACHE_DAYS`; the database clock measures the age). A greylist answer (450, 451, 452, 454 or the text
+  "greylist") says nothing about the mailbox and is not stored; every other answer is stored. The key is `md5(address)` of
+  the exact validated text, table and columns are unchanged, and the write is one `INSERT … ON CONFLICT (hash) DO UPDATE`.
+  Rows without time or code count as missing. The short-term memory is the session attribute `mailbox_status` (plain arrays,
+  at most 200 entries per list). The session is released before the probe (as `session_write_close()` before) and opened
+  again to store the result, so a probe of up to 45 s does not block the other requests of the member (`SessionLockTest`).
+- **SMTP probe (MAIL-04, A-10):** It sends `HELO`, `MAIL FROM`, `RCPT TO`, `RSET` and `QUIT` and never `DATA`, `VRFY`, `AUTH` or
+  `STARTTLS`; a test pins every command that is written. The flow is the legacy one: MX by preference (A/AAAA when there is no
+  MX), port 25 then 587, the catch-all probe `inval-email.test-verify@<domain>` (skipped after 421 or 550 on the first
+  `MAIL FROM`), then the address itself. `MAIL FROM` and the `HELO` name come from `MAIL_FROM` (the domain of that address is
+  the `HELO` name, so it must be an address on a domain with working DNS) and never from a request. The code resolves DNS
+  itself (`NetDnsLookup`, through the resolvers of `/etc/resolv.conf`) and connects to the validated IP literal, never to a
+  host name.
+- **Guard and caps (A-10):** The target of a probe is chosen by whoever controls the DNS zone of the address, and every member
+  may ask about any address. Without a guard an MX record would turn the endpoint into a scanner for the internal network.
+  `PublicNetworkGuard` therefore allows global unicast addresses only: the deny list is in the class (IANA special-purpose
+  blocks; IPv4-mapped, NAT64, 6to4 and Teredo addresses are refused as a whole), text that is not a canonical IP literal is
+  refused, and every doubt is a refusal. The guard runs in the resolver and again in `StreamSmtpConnector` right before the
+  connect. No setting allows private or loopback targets, and no test connects to a real mail server. The caps keep one probe
+  small: 5 MX hosts, 2 addresses per host (IPv4 first), 6 connects, 5 s per connect, 10 s per reply, 5 s per DNS lookup
+  (MX, or A and AAAA of one host), 15 s for all DNS lookups, 30 s for connects and dialogue together, and 45 s for the whole
+  check from its start (`SmtpRecipientProbe::CHECK_SECONDS`; DNS that overruns its 15 s takes the time from SMTP), 510 octets
+  per line, 32 lines per reply, 16 KiB per session. Texts
+  of remote servers lose their control characters and are cut at 300 characters (the width of `verify.text`) before they are
+  shown or stored. The log holds domain and code only.
+- **Display (MAIL-05, A-11):** The fragment `templates/_mailbox_status.html.twig` renders `<span data-mail-status …>`.
+  Parameters: `address` (required, may be empty), `id` (member id or empty) and `input` (optional DOM id of the e-mail input
+  that is checked while the member types). The attributes `data-url` and `data-token` carry the endpoint and the CSRF token.
+  It is used on the home page (HOME-03), in the profile form (update and insert) and in every row of the search list; each
+  page loads `assets/mailbox-status.js` once. The script writes text only (`textContent`, `title`); the `verbose` of the
+  server is the tooltip. Home and profile check once on load. The form checks 3 s after the last `input` event (the legacy
+  form listened to `keyup`) and at once on `focusout` when the address changed. The search list checks all rows through a queue
+  of 4 requests at a time, and `mouseover` moves a row to the front. A request is cancelled after 90 s, `001` is asked again
+  every 2 s at most 60 times. The client-side format rule is the legacy profile rule without quoted local parts and IP
+  literals; a malformed address shows "falsches Format" without a request.
+- **CLI (MAIL-06, EXT-06, A-12):** One JSON line on stdout; the SMTP dialogue goes to stderr when `debug` is `1`. `forcesmtp` = `1`
+  skips the database cache only (the CLI has no session); the browser has no such switch. The result is stored as in the browser.
+- **Kept legacy behaviour, worth knowing:** Connection failures (994, 996, 998, 999) are stored and stay valid for 30 days (the
+  Python portal reportedly does not cache 994–998; the reference state does). Any member can probe any address, and there is no
+  rate limit (compare the reset in 7.2). A catch-all domain shows
+  "verifiziert, CatchAll erkannt" in the colour of `250`. `ca` is the reply code of the catch-all probe, `0` when it was skipped.
+- **DNS in the test stack:** DNS does not leave the stack. The containers ask Docker's embedded DNS server (`127.0.0.11`), and
+  Docker does not forward questions from a container that is only on an `internal` network (checked with Docker Engine
+  29.1.3; older engines forwarded them). A lookup of a public name fails at once, so `…@nxdomain.invalid` (and any other
+  domain) ends as `994`. `NoEgressTest` pins this for `dns_get_record()` and for `NetDnsLookup`, so an engine that forwards
+  makes the stack probe fail. The adapter tests (`NetDnsLookupTest`) use a DNS server on `127.0.0.1` only.
+- **Libraries (evaluated 2026-12):** The issue asks for a maintained library first and a narrow adapter otherwise.
+  - SMTP recipient probe: no suitable library, so the probe is a narrow adapter (`SmtpRecipientProbe`, `SmtpSession`,
+    `StreamSmtpChannel`). `zytzagoo/smtp-validate-email` (the most used one) is GPL-3.0, has had no release since 2022-09,
+    dials the MX host names from `getmxrr()` (a second resolution after any check, no hook for the guard), sends `NOOP` and
+    `EHLO`/`STARTTLS` by default and waits up to 300 s per command with no limit for the whole probe.
+    `ddtraceweb/smtp-validator-email` (last release 2021-01) and `tintnaingwin/email-checker` (abandoned) are not maintained;
+    the other hits are SDKs of paid services, which would send member addresses to a third party. The SMTP transport of
+    `symfony/mailer` is built to send mail: it starts with `EHLO` and may start TLS, dials a host name, has a timeout per read
+    only (a server that sends one line at a time can stretch it) and has no size limits for replies.
+  - DNS with a time limit: `mikepultz/netdns2` (v2.0.8, 2026-02, MIT, PHP 8.1, no dependencies) is used. It takes the name
+    servers, the port and a timeout per socket operation, so `NetDnsLookup` divides the time of a lookup by the waits per server
+    and the number of servers. Limit: after a truncated UDP answer, the library reads the TCP answer without a time limit once
+    the first bytes have come; only the configured resolvers (the operator's own) can cause that, not the zone of an address.
+    `amphp/dns` (v2.4, 2026-10, MIT) and `react/dns` (v1.14, 2025-11, MIT) can cancel a whole lookup, but bring an event loop
+    and further packages (3 and 7 direct dependencies) into a synchronous PHP-FPM application. `jdwx/dns-query` (v2.0, 2026-09, BSD-2-Clause)
+    needs `ext-sockets`, which the image does not have. `dns_get_record()` has no time limit of its own: it waits as long as
+    the resolver configuration of the server says.
+- **Clock:** `MailboxChecker` and `SessionShortTermState` take `Psr\Clock\ClockInterface`, which FrameworkBundle aliases to the
+  `clock` service; tests pass a fixed clock. `psr/clock` is installed through `symfony/clock`, not as a direct requirement.
+- **Tests per deviation (rule 2 in section 10):** A-8: `MailboxStatusTest` (401, 403, 400, 405, `no-store`, contract header,
+  `testNoParameterForcesANewProbe`, `testLegacyPathIsGone`). A-9: `MailboxAddressTest`, `MailboxCheckerTest` (format first and never
+  stored, echo of `mail` and `id`), `MailboxStatusTest::testPlusSignInTheAddressSurvives`, `DbalVerifyCacheTest`. A-10:
+  `PublicNetworkGuardTest`, `StreamSmtpConnectorTest`, `DnsMxResolverTest`, `NetDnsLookupTest`, `SmtpRecipientProbeTest`,
+  `SmtpSessionTest`, `ReplyTextTest`, `ResultCodeTest`, `NanosecondsTest`. A-11: `tests/Js/mailbox-status.test.cjs`, `MailboxStatusPagesTest`. A-12: `VerifyMailboxCommandTest`,
+  `tests/Stack/MailboxCommandTest`.
+- **Limits of the evidence:** Protocol and limits of the probe are tested with scripted channels and a fake clock; the DNS
+  adapter with the real library against a DNS server on `127.0.0.1`. The real connect path to public mail hosts and real
+  DNS answers are not tested, by design (no traffic to real servers; the stack has no egress). The script
+  is tested with a fake DOM and a virtual clock (`node --test`) and was checked once with jsdom; it was not run in a real
+  browser. All status elements are `aria-live` regions, so a long search list announces many updates. The first real probe
+  happens at the cutover; egress to foreign MX hosts stays open point O-5.
+- **Open (O-13):** The old call `php verifymail.php …` is not rebuilt. Whether scripts or cron jobs call it is unknown (section 9).
+
 ## 8. Vorhandene Evidenz im Altbestand
 
 `tests/e2e/test-local-web.py` (HTTP gegen den lokalen Docker-Stack, Basis
@@ -389,6 +509,7 @@ werden. Wo „Blocker“ steht, darf #11 nicht ohne Antwort in Produktion gehen.
 | O-10 | Rollback-Stand: Datenbank- und LDAP-Schreibzugriffe nach Cutover und Rückweg | #11 | Ja |
 | O-11 | Welche alten Lese-URLs und Mail-Links müssen bestehen bleiben (A-6)? | Weiterleitungsliste | Nein |
 | O-12 | Soll ein Übergabevorschlag weiterhin Name und E-Mail eines beliebigen Mitglieds anzeigen (`mailto:`-Link, NODE-10/11)? | Erfolgstext der Vorschlagsseite | Nein |
+| O-13 | Welche Skripte oder Cronjobs rufen `php verifymail.php …` auf? | Ob ein Alias `verifymail` für `app:mailbox:verify` nachgerüstet wird (MAIL-06, EXT-06, A-12) | Nein |
 
 ## 10. Abnahmeregel für #10 (Vorschlag)
 

@@ -41,3 +41,10 @@ th, td {
 .online-good { color: #186326; }
 .online-fair { color: #845400; }
 .online-poor { color: #a42616; }
+
+.mail-status { margin-left: 0.5rem; }
+.mail-status-ok { color: #186326; }
+.mail-status-warn { color: #845400; }
+.mail-status-error { color: #a42616; }
+.mail-status-pending { color: #1d3557; }
+.mail-status-neutral { color: #555; }
