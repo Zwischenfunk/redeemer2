@@ -1,6 +1,7 @@
 # Isolated test stack for the Symfony rewrite (see app/docs/teststack.md).
 # Own project name, own port range (184xx), own volumes: it never touches the legacy stack.
 # Start with `make rewrite-up`; all values below are synthetic and for local tests only.
+# REWRITE_APP_DIR (default ./app) and REWRITE_APP_MOUNT (default rw) let the release smoke serve an unpacked archive.
 name: redeemer-rewrite
 
 x-app-env: &app-env
@@ -82,7 +83,7 @@ services:
     <<: *php-image
     environment: *app-env
     volumes:
-      - ./app:/srv/app
+      - ${REWRITE_APP_DIR:-./app}:/srv/app:${REWRITE_APP_MOUNT:-rw}
       - app-cache:/var/cache/redeemer
       - app-sessions:/var/lib/redeemer/sessions
     depends_on:
@@ -98,7 +99,7 @@ services:
       - "127.0.0.1:${REWRITE_MAIL_UI_PORT:-18481}:8025"
     volumes:
       - ./docker/rewrite/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./app/public:/srv/app/public:ro
+      - ${REWRITE_APP_DIR:-./app}/public:/srv/app/public:ro
     depends_on:
       php: {condition: service_started}
       mail: {condition: service_healthy}
@@ -120,7 +121,7 @@ services:
       HTTP_BASE_URL: http://nginx/wien
       MAILPIT_URL: http://mail:8025
     volumes:
-      - ./app:/srv/app
+      - ${REWRITE_APP_DIR:-./app}:/srv/app:${REWRITE_APP_MOUNT:-rw}
       - app-cache:/var/cache/redeemer
       - app-sessions:/var/lib/redeemer/sessions
     depends_on:
@@ -136,7 +137,7 @@ services:
       HOME: /tmp
       COMPOSER_HOME: /tmp/composer
     volumes:
-      - ./app:/srv/app
+      - ${REWRITE_APP_DIR:-./app}:/srv/app:${REWRITE_APP_MOUNT:-rw}
     networks: [edge]
 
 networks:

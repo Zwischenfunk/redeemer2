@@ -1,5 +1,5 @@
 .PHONY: rewrite-up rewrite-test rewrite-probe rewrite-down rewrite-lint rewrite-audit rewrite-qa \
-	rewrite-release rewrite-release-verify rewrite-release-selftest
+	release-version-required rewrite-release rewrite-release-verify rewrite-release-selftest rewrite-release-smoke
 
 # Isolated rewrite stack, see app/docs/teststack.md
 REWRITE = docker compose -p redeemer-rewrite -f compose.rewrite.yaml
@@ -51,6 +51,10 @@ rewrite-qa: rewrite-lint rewrite-audit rewrite-test
 RELEASE_DIR ?= dist
 COMMIT ?= HEAD
 RELEASE_ARCHIVE = $(RELEASE_DIR)/redeemer-$(VERSION).tar.gz
+# Own compose project and ports for the smoke stack, so it never stops the development stack
+REWRITE_SMOKE = docker compose -p redeemer-release-smoke -f compose.rewrite.yaml
+REWRITE_SMOKE_HTTP_PORT ?= 18482
+REWRITE_SMOKE_MAIL_UI_PORT ?= 18483
 
 release-version-required:
 	@test -n "$(VERSION)" || { echo "VERSION is required, e.g. make $(MAKECMDGOALS) VERSION=1.2.3" >&2; exit 2; }
@@ -69,3 +73,7 @@ rewrite-release-verify: release-version-required
 rewrite-release-selftest:
 	docker/rewrite/release/verify-selftest.sh "$(RELEASE_DIR)/verify-selftest"
 
+# Verifies, unpacks and boots the archive in its own stack under /wien/ (no Composer), checks login and blocked paths, tears down
+rewrite-release-smoke: release-version-required
+	REWRITE="$(REWRITE_SMOKE)" REWRITE_HTTP_PORT="$(REWRITE_SMOKE_HTTP_PORT)" REWRITE_MAIL_UI_PORT="$(REWRITE_SMOKE_MAIL_UI_PORT)" \
+		docker/rewrite/release/smoke.sh "$(RELEASE_ARCHIVE)" "$(RELEASE_DIR)/smoke"
