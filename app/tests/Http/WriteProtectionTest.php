@@ -25,6 +25,9 @@ final class WriteProtectionTest extends HttpStackTestCase
     /** The placeholder for the id of a member that the test creates and that the admin may delete. */
     private const NEW_MEMBER = '{new}';
 
+    /** The placeholder for the id of a v642 device that the test creates on a node of testtech. */
+    private const FOREIGN_V642 = '{v642}';
+
     /** Returns the database rows and the LDAP accounts as one comparable string. */
     private function state(): string
     {
@@ -172,56 +175,74 @@ final class WriteProtectionTest extends HttpStackTestCase
     }
 
     /**
-     * @return iterable<string, array{0: string, 1: string, 2: string, 3?: int}> actor, URL of an object the actor has
-     *                                                                           no right to, form whose token the actor
-     *                                                                           has, status of the POST (overviews only
-     *                                                                           read, so they refuse POST with 405)
+     * @return iterable<string, array{0: string, 1: string, 2: ?string, 3: ?string, 4?: int}> actor, URL of an object
+     *         the actor has no right to, page of an object the actor may change with the same action (null: the
+     *         URL has no write action), form on that page whose token the POST carries, status of the POST (overviews
+     *         only read, so they refuse POST with 405)
      */
     public static function foreignObjects(): iterable
     {
-        yield 'foreign profile' => ['testuser', '/?section=member&action=update&id=4', 'member-update'];
-        yield 'member delete as member' => ['testuser', '/?section=member&action=delete&id=9', 'member-update'];
-        yield 'member insert as member' => ['testuser', '/?section=member&action=insert', 'member-update'];
-        yield 'transform as member' => ['testuser', '/?section=member&action=update&id=4', 'member-update'];
-        yield 'foreign node update' => ['testfriend', '/?section=nodes&action=update&id=1', 'node-insert'];
-        yield 'foreign node delete' => ['testfriend', '/?section=nodes&action=delete&id=4', 'node-insert'];
-        yield 'foreign node resign' => ['testfriend', '/?section=nodes&action=resign&id=2', 'node-insert'];
-        yield 'foreign node withdraw' => ['testfriend', '/?section=nodes&action=withdraw&id=1', 'node-insert'];
-        yield 'foreign node accept' => ['testfriend', '/?section=nodes&action=accept&id=1', 'node-insert'];
-        yield 'foreign node decline' => ['testfriend', '/?section=nodes&action=decline&id=2', 'node-insert'];
-        yield 'foreign node propose' => ['testfriend', '/?section=nodes&action=proposeOwner&id=1', 'node-insert'];
-        yield 'foreign device overview' => ['testfriend', '/?section=devices&id_nodes=1', 'node-insert', 405];
-        yield 'foreign IPv6 overview' => ['testfriend', '/?section=ip6&id_nodes=2', 'node-insert', 405];
-        yield 'foreign v642 overview' => ['testfriend', '/?section=v642&id_nodes=1', 'node-insert', 405];
-        yield 'foreign device insert' => ['testtech', '/?section=devices&action=insert&id_nodes=1', 'node-insert'];
-        yield 'foreign device update' => ['testtech', '/?section=devices&action=update&id=1', 'node-insert'];
-        yield 'foreign device delete' => ['testtech', '/?section=devices&action=delete&id=1', 'node-insert'];
-        yield 'foreign device move' => ['testtech', '/?section=devices&action=move&id=1', 'node-insert'];
-        yield 'foreign IPv6 move' => ['testtech', '/?section=devices&action=move6&id=2', 'node-insert'];
-        yield 'foreign IPv6 insert' => ['testtech', '/?section=ip6&action=insert&id_nodes=1', 'node-insert'];
-        yield 'foreign IPv6 update' => ['testtech', '/?section=ip6&action=update&id=1', 'node-insert'];
-        yield 'foreign IPv6 delete' => ['testtech', '/?section=ip6&action=delete&id=1', 'node-insert'];
-        yield 'foreign v642 insert' => ['testtech', '/?section=v642&action=insert&id_nodes=3', 'node-insert'];
-        yield 'foreign v642 update' => ['testtech', '/?section=v642&action=update&id=4', 'node-insert'];
-        yield 'foreign v642 delete' => ['testtech', '/?section=v642&action=delete&id=4', 'node-insert'];
+        yield 'foreign profile' => ['testuser', '/?section=member&action=update&id=4', '/?section=member&action=update', 'member-update'];
+        // A member gets no delete, create or transform form, so no token of these forms exists in the session: the POST
+        // carries the token of the own profile form, and the 403 does not show which check refused it.
+        yield 'member delete as member' => ['testuser', '/?section=member&action=delete&id=9', '/?section=member&action=update', 'member-update'];
+        yield 'member insert as member' => ['testuser', '/?section=member&action=insert', '/?section=member&action=update', 'member-update'];
+        yield 'transform as member' => ['testuser', '/?section=member&action=update&id=4', '/?section=member&action=update', 'member-update'];
+        yield 'foreign node update' => ['testtech', '/?section=nodes&action=update&id=1', '/?section=nodes&action=update&id=4', 'node-update'];
+        yield 'foreign node delete' => ['testtech', '/?section=nodes&action=delete&id=1', '/?section=nodes&action=delete&id=4', 'node-delete'];
+        yield 'foreign node resign' => ['testtech', '/?section=nodes&action=resign&id=3', '/?section=nodes&action=resign&id=2', 'node-resign'];
+        yield 'foreign node withdraw' => ['testuser', '/?section=nodes&action=withdraw&id=2', '/?section=nodes&action=withdraw&id=1', 'node-withdraw'];
+        yield 'foreign node accept' => ['testplain', '/?section=nodes&action=accept&id=2', '/?section=nodes&action=accept&id=1', 'node-accept'];
+        yield 'foreign node decline' => ['testplain', '/?section=nodes&action=decline&id=2', '/?section=nodes&action=decline&id=1', 'node-decline'];
+        yield 'foreign node propose' => ['testuser', '/?section=nodes&action=proposeOwner&id=2', '/?section=nodes&action=proposeOwner&id=3', 'node-propose'];
+        yield 'foreign device overview' => ['testfriend', '/?section=devices&id_nodes=1', null, null, 405];
+        yield 'foreign IPv6 overview' => ['testfriend', '/?section=ip6&id_nodes=2', null, null, 405];
+        yield 'foreign v642 overview' => ['testfriend', '/?section=v642&id_nodes=1', null, null, 405];
+        yield 'foreign device insert' => ['testuser', '/?section=devices&action=insert&id_nodes=2', '/?section=devices&action=insert&id_nodes=1', 'device-insert'];
+        yield 'foreign device update' => ['testuser', '/?section=devices&action=update&id=2', '/?section=devices&action=update&id=1', 'device-update'];
+        yield 'foreign device delete' => ['testuser', '/?section=devices&action=delete&id=2', '/?section=devices&action=delete&id=1', 'device-delete'];
+        yield 'foreign device move' => ['testuser', '/?section=devices&action=move&id=2', '/?section=devices&action=move&id=1', 'device-move'];
+        yield 'foreign IPv6 move' => ['testuser', '/?section=devices&action=move6&id=3', '/?section=devices&action=move6&id=2', 'ip6-move'];
+        yield 'foreign IPv6 insert' => ['testuser', '/?section=ip6&action=insert&id_nodes=2', '/?section=ip6&action=insert&id_nodes=1', 'ip6-insert'];
+        yield 'foreign IPv6 update' => ['testuser', '/?section=ip6&action=update&id=3', '/?section=ip6&action=update&id=1', 'ip6-update'];
+        yield 'foreign IPv6 delete' => ['testuser', '/?section=ip6&action=delete&id=3', '/?section=ip6&action=delete&id=1', 'ip6-delete'];
+        yield 'foreign v642 insert' => ['testuser', '/?section=v642&action=insert&id_nodes=2', '/?section=v642&action=insert&id_nodes=3', 'v642-insert'];
+        yield 'foreign v642 update' => ['testuser', '/?section=v642&action=update&id='.self::FOREIGN_V642, '/?section=v642&action=update&id=4', 'v642-update'];
+        yield 'foreign v642 delete' => ['testuser', '/?section=v642&action=delete&id='.self::FOREIGN_V642, '/?section=v642&action=delete&id=4', 'v642-delete'];
+    }
+
+    /** Lets testtech create a v642 device on node 2, which testuser does not manage, and returns its id. */
+    private function foreignV642(): int
+    {
+        $tech = $this->loggedIn('testtech');
+        $path = '/?section=v642&action=insert&id_nodes=2';
+        $response = $tech->post($path, ['name' => 'beta-v642', 'id_ips' => '201', '_csrf_token' => $tech->tokenFrom($path, 'v642-insert')]);
+        self::assertSame(200, $response->getStatusCode());
+
+        return (int) $this->db()->fetchOne("SELECT id FROM devices WHERE name = 'beta-v642'");
     }
 
     /**
      * PAR-MEM-18, PAR-NODE-*-neg, PAR-DEV-*-neg, PAR-IP6-*-neg, PAR-V642-*-neg: the direct URL of a foreign object gives
-     * 403 for GET and for POST with a valid session token of the actor, and nothing changes.
+     * 403 for GET and for POST, and nothing changes. The POST carries a valid token of the same action, taken from an
+     * object the actor may change (token ids are per action, not per object), so only the missing right refuses it.
      */
     #[DataProvider('foreignObjects')]
-    public function testDirectUrlOfAForeignObjectIsDenied(string $actor, string $url, string $ownForm, int $postStatus = 403): void
+    public function testDirectUrlOfAForeignObjectIsDenied(string $actor, string $url, ?string $tokenPage, ?string $form, int $postStatus = 403): void
     {
+        if (str_contains($url, self::FOREIGN_V642)) {
+            $url = str_replace(self::FOREIGN_V642, (string) $this->foreignV642(), $url);
+        }
         $browser = $this->loggedIn($actor);
-        $own = 'member-update' === $ownForm ? '/?section=member&action=update' : '/?section=nodes&action=insert';
-        $token = $browser->tokenFrom($own, $ownForm);
+        $token = null === $tokenPage || null === $form ? [] : ['_csrf_token' => $browser->tokenFrom($tokenPage, $form)];
+        $this->mailpit('DELETE', '/api/v1/messages');
         $before = $this->state();
 
         self::assertSame(403, $browser->get($url)->getStatusCode(), 'GET '.$url);
-        $fields = ['_csrf_token' => $token, 'name' => 'stolen', 'transform' => 'go', 'id_nodes' => '1', 'proposal' => '-1', 'recipient_type' => 'id', 'id_tech_c' => '8'];
+        $fields = $token + ['name' => 'stolen', 'transform' => 'go', 'id_nodes' => '1', 'proposal' => '-2', 'recipient_type' => 'id', 'id_tech_c' => '8', 'id_ips' => '202'];
         self::assertSame($postStatus, $browser->post($url, $fields)->getStatusCode(), 'POST '.$url);
 
         self::assertSame($before, $this->state(), $url);
+        self::assertSame([], $this->messages(), $url);
     }
 }

@@ -543,7 +543,11 @@ Cross-cutting stack tests added in #10:
 - `WriteProtectionTest`: every legacy GET-W URL (member delete, node delete/resign/accept/decline/withdraw, device, IPv6
   and v642 delete, move forms, transform) answers 200 with the confirmation form and leaves database, LDAP and mail
   unchanged (A-1); every write without or with a forged CSRF token is 403 without effect; a direct URL to a foreign
-  member, node, device, IPv6 or v642 object is 403 for GET and for a POST with a valid token.
+  member profile, node, device, IPv6 or v642 object is 403 for GET and for a POST that carries a valid token of the
+  same action (token ids are per action, not per object, so the test takes the token from an object the actor may
+  change), and database, LDAP and mail stay unchanged. Limit: a plain member never gets the member delete, member
+  insert or transform form, so no valid token of these actions exists; for these three rows the POST carries the token
+  of the own profile form, and the 403 does not show whether the right check or the token check refused it.
 - `LegacyUrlTest`: the kept legacy read URLs open; VoIP, SIP, MeetMe, phonebook, unknown sections and actions,
   `verifymail.php` and `sendactivatemail.php` are 404 (A-6, EXCL-01..03).
 - `BrowserLoginTest` pins the legacy headers byte-exact: `X-Login-OK: User=<nick>; Id=<id>` on success
