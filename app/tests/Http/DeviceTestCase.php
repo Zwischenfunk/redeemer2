@@ -89,6 +89,23 @@ abstract class DeviceTestCase extends HttpStackTestCase
         return $browser->post($path, $fields + ['_csrf_token' => $browser->tokenFrom($tokenPath, $form)]);
     }
 
+    /**
+     * The named columns of a row, in the given order.
+     *
+     * @param array<string, mixed>|null $row
+     *
+     * @return array<string, mixed>
+     */
+    protected static function pick(?array $row, string ...$keys): array
+    {
+        $picked = [];
+        foreach ($keys as $key) {
+            $picked[$key] = $row[$key] ?? null;
+        }
+
+        return $picked;
+    }
+
     /** One table of the device overview. */
     protected static function table(string $html, string $name): string
     {
