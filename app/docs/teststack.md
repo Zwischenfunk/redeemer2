@@ -102,6 +102,21 @@ Legacy-Cookie `CSRFtoken`. Nur nach LDAP- und SQL-Abgleich wird `member_login` a
 Run the GPS form conversion check from the repository root with `node --test app/tests/Js/nodes.test.cjs`.
 It uses the Node.js standard library and does not need the database or additional packages.
 
+## Devices, IPv4, IPv6 and v642 (#9)
+
+`App\Device` follows this convention. `DeviceAccess` reads the node of a device or an address, locks it with
+`NodeAccess::managed(…, lock: true)` and then locks the device row (`FOR UPDATE OF d`). A move locks source and target in
+ascending id order and checks both; a foreign node gives 403 and rolls back the whole move. Pool writes (`insertdevice`,
+`insertv642`, `updatev642` with a new address) also take `pg_advisory_xact_lock(642000009)`, because `getnextfreeip`
+picks an address without a lock. `DeviceWriteTest` checks that each write waits on the node lock.
+
+* Tests: `tests/Http/{DeviceOverviewTest,DeviceCrudTest,DeviceMoveTest,AddressTest,V642Test,DeviceWriteTest,DeviceRestoreTest}`
+  against the stack; the input rules without the stack in suite `device` (`tests/Device/DeviceRulesTest`):
+  `docker compose -p redeemer-rewrite -f compose.rewrite.yaml --profile tools run --rm --no-deps tools vendor/bin/phpunit --testsuite device`.
+* The IPv6 form script (EUI-64 and user block proposals, device name for `d-` bindings): `node --test app/tests/Js/devices.test.cjs`.
+* The fixture has no views `f_dns`, `r_dns`, `smokeping`, `smokeping6`. The tests prove DNS and Smokeping only by the
+  columns `dns_forward`, `dns_reverse`, `smokeping`, `nodemaster` and by the links in the HTML.
+
 ## Mailboxprüfung (#8)
 
 Browser (`POST /wien/mailbox-status`) und CLI (`php bin/console app:mailbox:verify`) liefern den Status aus der Session
@@ -136,7 +151,7 @@ Vertrag, Codes und Abweichungen vom Original: `paritaet.md` Abschnitt 7.4.
 * Stack-Tests nutzen den gebooteten Kernel weiter. Ein zweites `bootKernel()` in einem Helfer öffnet eine neue Verbindung, die die
   Zeilen der laufenden Test-Transaktion nicht sieht und an deren Sperren blockiert; `MailboxCommandTest` nimmt `getContainer()` und
   `new Application(self::$kernel)`.
-* Das Browser-Skript prüft `node --test app/tests/Js/nodes.test.cjs app/tests/Js/mailbox-status.test.cjs` mit Fake-DOM und
+* Das Browser-Skript prüft `node --test app/tests/Js/*.test.cjs` mit Fake-DOM und
   gefälschtem `fetch`. Es läuft damit in keinem echten Browser.
 
 **`verify` wiederherstellen.** Die Prüfung schreibt `verify` über den Webserver, also außerhalb jeder Test-Transaktion.
@@ -159,13 +174,13 @@ Seed-Zeile von `testuser@example.test` wird überschrieben): nach solchen Versuc
 Every browser answer carries the header `Mailbox-Status-Contract: 2` (status contract version, `paritaet.md` section 7.4);
 `app:mailbox:verify --help` names the same version.
 
-## Mutierende Tests (#6, #7, #8)
+## Mutierende Tests (#6, #7, #8, #9)
 
-Tests, die Mitglieder, Nodes oder den Mailbox-Cache ändern, erweitern `tests/Http/HttpStackTestCase` (Node-Tests über `NodeTestCase`): Es
-sichert `members`, `members_roles`, `nodes`, `verify`, die Sequenzen `members_id_seq` und `nodes_id_seq` und alle
-LDAP-`posixAccount`-Einträge und stellt sie in `tearDown` mit abgeschalteten Triggern wieder her; Mailpit wird vorher
-geleert. `devices`, `ips` und `ip6` werden nicht wiederhergestellt (#9 ergänzt `TABLES`, abhängige Tabellen zuerst); bis
-dahin dürfen Tests sie nur in einer zurückgerollten Transaktion ändern, sonst bricht `SeedDigestTest`. Kein Seed-Mitglied
+Tests, die Mitglieder, Nodes, Geräte, Adressen oder den Mailbox-Cache ändern, erweitern `tests/Http/HttpStackTestCase`
+(Node-Tests über `NodeTestCase`, Geräte-Tests über `DeviceTestCase`): Es sichert `members`, `members_roles`, `nodes`,
+`devices`, `ips`, `ip6`, `verify`, die `*_id_seq`-Sequenzen dieser Tabellen und alle LDAP-`posixAccount`-Einträge und
+stellt sie in `tearDown` mit abgeschalteten Triggern wieder her (abhängige Tabellen zuerst, `DeviceRestoreTest`); Mailpit
+wird vorher geleert. Kein Seed-Mitglied
 ist löschbar (Mitglied 6 ist Tech-C des Vorschlags −1); Löschtests legen
 daher ein neues Mitglied an. `tests/Http/Browser` ist ein Cookie-Client, Formulare tragen `data-form="…"` und `_csrf_token`.
 

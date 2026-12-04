@@ -154,21 +154,21 @@ Zeichen `" ' < > # % { } | ^ ~ [ ] \`` ergeben im Altsystem 400.
 
 | ID | Alt-URL / Methode | Rolle, Objektbezug | Erwartetes Ergebnis | Seiteneffekte | Issue | Test |
 |---|---|---|---|---|---|---|
-| PAR-DEV-01 | `GET ?section=devices&id_nodes=N` | Eigentümer/Tech-C des Nodes | Tabelle der IPv4-Geräte inkl. v642 (blau), IPv6-Tabelle, Hilfetabellen per JS ein-/ausblendbar; Links `http://<ip>/` und `http://[<ip6>]/` | – | #9 | `devices.feature › Geräteübersicht` |
+| PAR-DEV-01 | `GET ?section=devices&id_nodes=N` | Eigentümer/Tech-C des Nodes | Tabelle der IPv4-Geräte inkl. v642 (blau), IPv6-Tabelle, Hilfetexte ein-/ausklappbar (im Rewrite `<details>` statt JS, A-20); Links `http://<ip>/` und `http://[<ip6>]/` | – | #9 | `devices.feature › Geräteübersicht` |
 | PAR-DEV-02 | `POST ?section=devices&action=insert` (`do=true`) | Eigentümer/Tech-C | Gerät mit nächster freier IPv4 (Pool `main`) angelegt; Name-Regeln wie NODE-06, je Node eindeutig ohne Groß/Klein; Felder Name, Antenne, Hardware, SSID, MAC, `smokeping` (DNS-Flags und `nodemaster` gibt es nur bei Update, v642 und IPv6) | SQL `insertdevice`, `getnextfreeip` | #9 | `devices.feature › Gerät anlegen` |
 | PAR-DEV-03 | `GET/POST ?section=devices&action=update&id=N` | Eigentümer/Tech-C | Gerät geändert | SQL `updatedevice` | #9 | `devices.feature › Gerät ändern` |
 | PAR-DEV-04 | `GET ?section=devices&action=delete&id=N` (GET-W) | Eigentümer/Tech-C | Gerät gelöscht, IPv4 wieder frei; am Gerät gebundene IPv6-Zeilen bleiben am Node erhalten | SQL: zuerst `UPDATE ip6` (`id_devices` NULL, `id_nodes` = Node des Geräts), dann `deletedevice` (`ips.id_devices` auf NULL per FK) | #9 | `devices.feature › Gerät löschen` |
-| PAR-DEV-05 | `POST ?section=devices&action=move` (`what=IPv4`, Ziel `id_nodes` aus eigenen Nodes) | Eigentümer/Tech-C von Quelle und Ziel | Gerät wechselt den Node, `nodemaster=false`; zugehörige IPv6 bleiben am alten Node | SQL Update `devices` | #9 | `devices.feature › Gerät verschieben` |
-| PAR-DEV-06 | `GET ?section=devices&action=move6&id=N` (Formular), `POST action=move` mit `what=IPv6` | wie DEV-05 | IPv6-Eintrag wechselt den Node und löst sich vom Gerät; Adresse wird mit `checkIp6Range` geprüft | SQL Update `ip6` | #9 | `devices.feature › IPv6 verschieben` |
+| PAR-DEV-05 | `POST ?section=devices&action=move` (`what=IPv4`, Ziel `id_nodes` aus eigenen Nodes) | Eigentümer/Tech-C von Quelle und Ziel (eine Transaktion, A-16) | Gerät wechselt den Node samt IPv4, `nodemaster=false`; an das Gerät gebundene IPv6 wandern mit und behalten die Bindung, ihr `nodemaster` wird `false` (A-15; Altsystem: gelöst und am alten Node) | SQL Update `devices` und `ip6` | #9 | `devices.feature › Gerät verschieben` |
+| PAR-DEV-06 | `GET ?section=devices&action=move6&id=N` (Formular), `POST action=move` mit `what=IPv6` (Rewrite: `POST action=move6`, A-20) | wie DEV-05 | IPv6-Eintrag wechselt den Node und löst sich vom Gerät, `nodemaster=false`; nur Adressen aus `2a02:61:0:` (Userblock bleibt, 409); Adresse wird mit `checkIp6Range` (Modus 0) für den Ziel-Node geprüft | SQL Update `ip6` | #9 | `devices.feature › IPv6 verschieben` |
 | PAR-DEV-07 | Verweise auf Smokeping | Geräte mit `smokeping=true` | Links `/olsr2/smokeping/?target=<node>.<device>` und `smokeping/?target=…`; bei v642 Suffix `__v4` (extern, siehe EXT-03) | – | #9 | `devices.feature › Smokeping-Links` |
-| PAR-IP6-01 | `POST ?section=ip6&action=insert` | Eigentümer/Tech-C | IPv6-Eintrag an Node (`n-<id>`) oder Gerät (`d-<id>`); Adresse nach `checkIp6Range` (Modus 1 EUI-64 `2a02:61:0:ff:`, Modus 4 Userblock `2a02:61:<hex Node-ID>:`) | SQL `insertip6` (Adresse normalisiert per `abbrev`) | #9 | `ip6.feature › IPv6 anlegen` |
-| PAR-IP6-02 | `POST ?section=ip6&action=update&id=N` | Eigentümer/Tech-C | Name, Flags, Antenne/Hardware/SSID/MAC, Zuordnung geändert; Adresse im UI gesperrt (Server akzeptiert sie im Altsystem, U-1) | SQL `updateip6` | #9 | `ip6.feature › IPv6 ändern` |
+| PAR-IP6-01 | `POST ?section=ip6&action=insert` | Eigentümer/Tech-C | IPv6-Eintrag an Node (`n-<id>`) oder Gerät (`d-<id>`); Adresse nach `checkIp6Range` Modus 0 (der einzige im Altsystem aufgerufene): EUI-64 `2a02:61:0:ff:`, v642 `2a02:61:0:ee:0:`/`2a02:61:0:ee:1:`, Userblock `2a02:61:<hex Node-ID>:`; bei `d-` übernimmt der Eintrag den Gerätenamen | SQL `insertip6` (Adresse normalisiert per `abbrev`) | #9 | `ip6.feature › IPv6 anlegen` |
+| PAR-IP6-02 | `POST ?section=ip6&action=update&id=N` | Eigentümer/Tech-C | Name, Flags, Antenne/Hardware/SSID/MAC, Zuordnung geändert; Adresse nur lesbar, eine geänderte Adresse ergibt 422 (U-1 entschieden in #9, A-13; im Altsystem war das Feld nicht gesperrt und der Server übernahm die Adresse) | SQL `updateip6` | #9 | `ip6.feature › IPv6 ändern` |
 | PAR-IP6-03 | `GET ?section=ip6&action=delete&id=N` (GET-W) | Eigentümer/Tech-C | Eintrag gelöscht | SQL `deleteip6` | #9 | `ip6.feature › IPv6 löschen` |
 | PAR-IP6-04 | Adresse außerhalb der erlaubten Bereiche | Eigentümer/Tech-C | Fehlermeldung, nichts gespeichert; eindeutige Adresse (Index `ip6_unique6`) | – | #9 | `ip6.feature › Adressbereichsprüfung` |
 | PAR-IP6-05 | EUI-64-Hilfe (`js/eui64.js`) | Formular | Hilfsfunktion berechnet die Adresse aus MAC | – | #9 | `ip6.feature › EUI-64-Hilfe` |
 | PAR-V642-01 | `GET ?section=v642&action=insert&id_nodes=N` | Eigentümer/Tech-C | Formular mit bis zu 5 zufälligen freien Pool-IPs | – | #9 | `v642.feature › Anlageformular` |
-| PAR-V642-02 | `POST ?section=v642&action=insert` | Eigentümer/Tech-C; Limit `MAX_642` = 1 je Node, Admin ohne Limit (**bedingt**) | Gerät mit ausgewählter Pool-IP plus zwei IPv6-Adressen (`2a02:61:0:ee:0:ffff:…` als `s-<name>`, `2a02:61:0:ee:1:ffff:…`) | SQL `insertv642` (Prüfung, dass IP frei ist, sonst Ausnahme) | #9 | `v642.feature › v642 anlegen` |
-| PAR-V642-03 | `POST ?section=v642&action=update&id=N` | Eigentümer/Tech-C | Name, Flags oder IP geändert; **IP-Wechsel erzeugt Gerät und IPv6 neu** (siehe A-5) | SQL `updatev642` | #9 | `v642.feature › v642 ändern` |
+| PAR-V642-02 | `POST ?section=v642&action=insert` | Eigentümer/Tech-C; Limit `MAX_642` = 1 je Node, Admin ohne Limit (**bedingt**: nur, wenn der Admin den Node auch verwaltet, #7) | Gerät mit ausgewählter Pool-IP plus zwei IPv6-Adressen (`2a02:61:0:ee:0:ffff:…` als `s-<name>`, `2a02:61:0:ee:1:ffff:…`) | SQL `insertv642` (Prüfung, dass IP frei ist, sonst Ausnahme) | #9 | `v642.feature › v642 anlegen` |
+| PAR-V642-03 | `POST ?section=v642&action=update&id=N` | Eigentümer/Tech-C | Name, Flags, `nodemaster` (im Rewrite vorbelegt, A-18) oder IP geändert; **IP-Wechsel erzeugt Gerät und IPv6 neu** (siehe A-5) | SQL `updatev642` | #9 | `v642.feature › v642 ändern` |
 | PAR-V642-04 | `GET ?section=v642&action=delete&id=N` (GET-W) | Eigentümer/Tech-C | Gerät und zugehörige IPv6 gelöscht | SQL `deletev642` | #9 | `v642.feature › v642 löschen` |
 | PAR-V642-05 | Limit überschritten | Nicht-Admin | Abgelehnt | – | #9 | `v642.feature › Limit` |
 
@@ -254,6 +254,14 @@ MeetMe ist im Menü auskommentiert und deshalb **kein** Link (siehe EXCL-01).
 | A-10 | Die SMTP-Prüfung verbindet sich mit jeder Adresse, die das DNS nennt (auch privat, Loopback, Link-Local), hat keine Gesamtgrenze für die Dauer (bis 25 s je Antwort), schätzt mehrzeilige Antworten über die Puffergröße, sendet `MAIL FROM: <…>` mit Leerzeichen, übernimmt Antworttexte ungekürzt und setzt die Adresse ungeschützt in das Muster der `499`-Erkennung | Verbunden wird nur mit öffentlichen Unicast-Adressen (`PublicNetworkGuard`, doppelt geprüft, Ziel immer ein IP-Literal; Ablehnung = `996`); feste Grenzen: 5 MX-Hosts, 2 Adressen je Host, 6 Verbindungen, 5 s Verbindung, 10 s je Antwort, 30 s gesamt, 510 Oktette je Zeile, 32 Zeilen je Antwort, 16 KiB je Sitzung; Antworten werden bis zur Schlusszeile gelesen; `MAIL FROM:<…>` ohne Leerzeichen; Antworttexte ohne Steuerzeichen auf 300 Zeichen gekürzt; die `499`-Erkennung maskiert die Adresse | MAIL-02, MAIL-04 |
 | A-11 | Der Browser schreibt Serverantworten per `innerHTML` in die Seite (Markup aus fremden SMTP-Antworten würde ausgeführt); Symbole aus Font Awesome; `000` fällt auf das Standardsymbol; alle Zeilen der Suchliste fragen gleichzeitig an | Antworten erscheinen nur als Text (`textContent`, `title`); je Code ein Unicode-Symbol, eine Farbklasse und ein deutsches Textlabel statt Font Awesome; `000` und `002` zeigen beide „falsches Format“; `role="status"`; höchstens 4 gleichzeitige Anfragen; `001` wird höchstens 60-mal abgefragt (rund 2 min), dann „Zeitüberschreitung“; 401 und 403 haben eigene Meldungen | MAIL-02, MAIL-05 |
 | A-12 | `php verifymail.php <email> <id> <debug> <forcesmtp>`: der SMTP-Dialog (Debug) steht auf stdout und vermischt sich mit dem JSON; ein fehlendes Argument druckt einen Hinweis und endet mit Exit-Code 0; „wahr“ ist jeder Wert, der `== 1` ist | `php bin/console app:mailbox:verify <email> [<id>] [<debug>] [<forcesmtp>]` mit derselben Reihenfolge; stdout enthält genau eine JSON-Zeile, der Dialog geht bei `debug` = `1` nach stderr; Exit-Code 0 für jedes Prüfergebnis, ein fehlendes Argument ist ein Aufruffehler (≠ 0); nur der Wert `1` schaltet `debug` und `forcesmtp` ein; **kein** Alias `verifymail.php` (O-13) | MAIL-06, EXT-06 |
+| A-13 | IPv6-Update übernimmt eine geänderte Adresse (U-1) | Adresse nur lesbar; geänderte Adresse → 422, nichts geschrieben; Zuordnung (`n-`/`d-`) bleibt änderbar | IP6-02 |
+| A-14 | Keine Artprüfung: über die Pfade für Hauptgeräte ließen sich v642-Geräte ändern, löschen oder verschieben, `updatev642` auf ein Hauptgerät anwenden (zerstört es) und IPv6 an ein v642-Gerät binden | v642-Geräte nur über `section=v642`, Hauptgeräte nur über `section=devices`, das abgeleitete v642-Paar nur über v642 (sonst 404); `d-` auf ein v642-Gerät → 422, außer die Adresse hängt schon daran | DEV-03..06, IP6-01..03, V642-03, V642-04 |
+| A-15 | Gerät verschieben löst gebundene IPv6 vom Gerät und lässt sie am alten Node | Gebundene IPv6 wandern mit dem Gerät und behalten die Bindung; ihr `nodemaster` wird `false` (Entscheidung zu O-4 in #9, „bei Moves Zuordnungen erhalten“) | DEV-05 |
+| A-16 | Formular-GETs prüfen kein Node-Recht; Verschieben prüft nur die Quelle; `n-`/`d-` nehmen jede ID; „Verschieben“ erscheint schon mit einem Node plus Vorschlagszeile | Jede Seite und jeder POST prüft `managed()` am Node des Objekts (der `id_nodes`-Parameter zählt bei Objektseiten nicht); Verschieben sperrt und prüft Quelle und Ziel in einer Transaktion (fremd → 403, nichts geändert); Ziel = andere positive Node-ID (gleich oder fehlend → 422); Zuordnung nur zum Node der Zeile oder seinen Hauptgeräten; Verschieben-Links nur bei mehr als einem eigenen echten Node | DEV-01..06, IP6-01..03, V642-01..04 |
+| A-17 | MAC nur im Browser geprüft; Eingaben teils nur im Browser geprüft; Pool-Fehler und Constraint-Verletzungen als Datenbankfehler | Server prüft Name (wie NODE-06), Textlängen (255), MAC (Format wie `js/main.js`, gespeichert klein mit Doppelpunkten, leer → NULL), IPv6 (normalisiert, Modus 0) und bei v642 eine freie Pool-IP (sonst 422); Eindeutigkeit → 422 am Feld; Pool leer oder IP inzwischen vergeben → 409; `d-`-Name wird serverseitig gesetzt | DEV-02, DEV-03, IP6-01, IP6-04, V642-02, V642-03 |
+| A-18 | v642-Änderungsformular lädt `nodemaster` nicht, jedes Speichern setzt es zurück | Formular zeigt den gespeicherten Wert (O-13 der Ticketnotizen) | V642-03 |
+| A-19 | `getnextfreeip` und die v642-Auswahl ohne Sperre (zwei Anlagen auf verschiedenen Nodes können kollidieren) | Pool-Schreibzugriffe nehmen zusätzlich `pg_advisory_xact_lock(642000009)`; kein Schemaeingriff | DEV-02, V642-02, V642-03 |
+| A-20 | IPv6 verschieben per `POST action=move&what=IPv6`; Hilfetabellen per JS | `POST ?section=devices&action=move6&id=N` mit CSRF; Hilfe als `<details>` | DEV-01, DEV-06 |
 
 Die Abweichungen betreffen Methode, Rechtekreis, Eingabeprüfung, Darstellung und Fehlerbehandlung, nicht
 die Sichtbarkeit von Bedienfunktionen. Weitere Abweichungen gibt es nicht;
@@ -264,7 +272,7 @@ Altverhalten ohne Entscheidung (Abschnitt 7.1) wird bis zu einer Entscheidung
 
 | Nr. | Altverhalten | Vorgabe |
 |---|---|---|
-| U-1 | Server akzeptiert beim IPv6-Update eine geänderte Adresse, das UI sperrt das Feld (IP6-02) | Paritätstest legt das tatsächliche Altverhalten fest; Änderung nur per Entscheidung im PR von #9 |
+| U-1 | Server akzeptiert beim IPv6-Update eine geänderte Adresse; laut Hilfetext ist das Feld gesperrt, im Formular von `2cb614b` aber nicht (IP6-02) | **Entschieden in #9:** Feld nur lesbar; eine geänderte Adresse ergibt 422 „Die Adresse kann nicht geändert werden; bitte Eintrag löschen und neu anlegen.“, nichts wird geschrieben (A-13) |
 | U-2 | Superuser: Fehlschlag der Mitgliedsrechteprüfung wird still ignoriert (MEM-18) | **Entschieden in #6:** Felder oder Rollengruppen außerhalb des erlaubten Satzes ergeben 403, nichts wird still verworfen (`mini` und `_csrf_token` sind erlaubt) |
 | U-3 | Vorschlag wird als `nodes`-Zeile mit negierter ID gespeichert (NODE-10/11) | **Entschieden in #7:** Die Speicherform bleibt unverändert (Abschnitt 7.3), damit Alt- und Neusystem dieselben Zeilen lesen; das DB-Schema bleibt kompatibel (O-8) |
 
@@ -466,6 +474,57 @@ beyond it or differs (A-8 to A-12). Commands and a demo are in [teststack.md](te
   happens at the cutover; egress to foreign MX hosts stays open point O-5.
 - **Open (O-13):** The old call `php verifymail.php …` is not rebuilt. Whether scripts or cron jobs call it is unknown (section 9).
 
+### 7.5 Umsetzung in #9 (Geräte, IPv4, IPv6, v642)
+
+The matrix rows DEV-01..07, IP6-01..05, V642-01..05 and EXT-03 are covered by PHPUnit tests against the real stack
+(`tests/Http/{DeviceOverviewTest,DeviceCrudTest,DeviceMoveTest,AddressTest,V642Test}`, locks in `DeviceWriteTest`, the
+restore of `devices`, `ips` and `ip6` in `DeviceRestoreTest`), by unit tests of the input rules (`tests/Device/DeviceRulesTest`)
+and by fake-DOM tests of the IPv6 form script (`tests/Js/devices.test.cjs`). Each test logs in as owner, Tech-C or a
+foreign member; the matrix ID is in the comment of each test, and the `Feature › Szenario` names stay placeholders for #10.
+Writes use only the legacy routines (`insertdevice`, `updatedevice`, `deletedevice`, `insertip6`, `updateip6`, `deleteip6`,
+`insertv642`, `updatev642`, `deletev642`) and, as in legacy, direct updates of `devices` and `ip6` for moves and for
+the IPv6 rebinding before a device delete. Schema, pools, views and their consumers are unchanged.
+
+- **Rights (A-16):** Owner and Tech-C of the node manage its devices and addresses, for the effective member id (A-3);
+  admins have no object rights, only the v642 limit does not apply to them. Lists, forms, confirmation pages and posts
+  check the node of the object; a foreign node gives 403, an unknown id 404.
+- **Transaction:** Each write runs in one transaction and locks its node first (`NodeAccess::managed(…, lock: true)`), then
+  the device row; a move locks source and target in ascending id order. A failed check rolls back the whole write, so a
+  move with a foreign source or target changes nothing. Pool writes also take an advisory lock (A-19).
+- **Device delete (DEV-04):** Bound IPv6 rows move to the node of the device (`id_devices` NULL, `id_nodes` = node)
+  before `deletedevice`; the IPv4 address goes back to the pool.
+- **Device move (DEV-05, A-15):** `devices.id_nodes` = target, `nodemaster` = false; the IPv4 stays bound; bound IPv6 rows
+  keep `id_devices` (they follow the device) with `nodemaster` = false. **IPv6 move (DEV-06):** only non-v642 rows from
+  `2a02:61:0:`; the row leaves its device and hangs on the target node; `checkIp6Range` mode 0 runs with the target node.
+- **v642 (V642-01..05):** The form offers up to 5 random free pool addresses; the server accepts only a free v642 pool
+  address (422). `updatev642` runs unchanged: with the same IPv4 the device keeps its id; with another IPv4 it is created
+  again (new id, `nodemaster` off, the old IPv4 free, both IPv6 derived from the new IPv4). While other IPv6 rows than the
+  derived pair hang on the device, an IPv4 change stops with 409 and the data state stays identical (A-5). The form warns
+  about the new id. Limit 1 per node (409); an admin who manages the node may go over it.
+- **HTTP-Codes:** 200 Erfolg; 422 Eingabefehler (Formular mit Werten und Feldfehler, auch Eindeutigkeit und unpassender
+  Ziel-Node); 409 Vorbedingung verletzt (Pool leer, IP inzwischen vergeben, v642-Limit, A-5, Userblock-Adresse
+  verschieben, Eintrag inzwischen verschoben); 403 fehlendes Recht oder ungültiges CSRF-Token; 404 unbekannte ID oder
+  falscher Abschnitt (A-14); 502 mit `data-status="failed"` bei Datenbankfehlern (nichts geändert).
+- **URLs (A-1, A-20):** `?section=devices|ip6|v642&id_nodes=N` zeigen dieselbe Übersicht. `action=insert|update|delete`
+  in allen drei Abschnitten, `move` und `move6` in `devices`. GET zeigt Formular oder Bestätigungsseite; geschrieben wird per
+  POST mit CSRF-Token (`device_*`, `ip6_*`, `v642_*`).
+- **Browser script:** `assets/devices.js` proposes the EUI-64 address from the MAC (`2a02:61:0:ff::/64`, bit 0x02 of the
+  first byte flipped, `ff:fe` inserted) and the user block `2a02:61:<hex node id>::1`, and shows the device name read-only
+  for a `d-` binding. The server checks all values again.
+- **Tests per deviation:** A-13: `AddressTest::testChangedAddressIsRejected`, `testOwnerChangesAnAddress`. A-14:
+  `DeviceCrudTest::testWrongDeviceIsNotFound`, `DeviceMoveTest::testV642DeviceDoesNotMove`,
+  `AddressTest::testV642PairIsNotAnIpv6Entry`, `testInvalidInsertChangesNothing` (`d-4`), `V642Test::testUpdateRejectsTakenAddressesAndMainDevices`.
+  A-15: `DeviceMoveTest::testOwnerMovesADeviceWithItsAddresses`. A-16: `DeviceMoveTest::testForeignSourceOrTargetChangesNothing`,
+  `testBadTargetChangesNothing`, `DeviceCrudTest::testForeignMemberMayNotWrite`, the `testForeignMemberIsDenied` tests in `AddressTest` and `V642Test`, `DeviceOverviewTest::testForeignMemberMayNotSeeTheNode`, `testNoMoveLinksWithOnlyOneManagedNode`. A-17: `DeviceCrudTest::testInvalidInputIsRejected`, `testFullPoolRejectsTheDevice`, `testTechContactCreatesDevicesWithoutMac`, `DeviceRulesTest`,
+  `AddressTest::testInvalidInsertChangesNothing`, `V642Test::testOnlyAFreePoolAddressIsTaken`, `testEmptyPool`. A-18:
+  `V642Test::testUpdateWithTheSameAddressKeepsTheDevice`. A-19: `DeviceWriteTest`. A-20: `DeviceMoveTest::testOwnerMovesAnIpv6Address`, `DeviceOverviewTest::testOwnerSeesDevicesAndAddressesOfTheNode`.
+  A-5: `V642Test::testAddressChangeStopsWithOtherIpv6Addresses`.
+- **Limits of the evidence:** The rewrite fixture has no views `f_dns`, `r_dns`, `smokeping` and `smokeping6` (the legacy
+  dump has them). DNS and Smokeping are proven only by the columns `dns_forward`, `dns_reverse`, `smokeping` and
+  `nodemaster` and by the unchanged link targets in the HTML (EXT-03); the views and their consumers stay open point O-8.
+  There is no real-browser run; the script is tested with a fake DOM. No legacy draft dated 22.11.2026 and no portal
+  findings file exist in the legacy checkout; only `docs/bestandsaufnahme.md`.
+
 ## 8. Vorhandene Evidenz im Altbestand
 
 `tests/e2e/test-local-web.py` (HTTP gegen den lokalen Docker-Stack, Basis
@@ -484,7 +543,8 @@ zu ersetzen:
 
 Lücken der Fixtures (müssen in den Folge-Issues ergänzt werden): kein
 Superuser, kein v642-Pool, keine Übergabevorschläge, kein Impersonation-Fall,
-keine Negativfälle. Seed: Rollen Admin (1) und Superuser (2); Mitglieder
+keine Negativfälle. (Der Rewrite-Seed schließt diese Lücken; der v642-Pool sind die IPs 4 und 201–220,
+`185.194.20.1–21`, siehe teststack.md.) Seed: Rollen Admin (1) und Superuser (2); Mitglieder
 `testadmin` (1, Admin) und `testuser` (2); Node 1 (Eigentümer und Tech-C = 2);
 Gerät 1; IPv4-Pool 192.0.2.100–110 (`main`); IPv6 `2001:db8::10`. Legacy-
 Unit-Tests (`ConvertUtilsTest`, `DatabaseUtilsTest`, `FormsTest`) decken

@@ -54,7 +54,7 @@ final class AddressTest extends DeviceTestCase
     }
 
     /**
-     * PAR-IP6-01-neg: the server checks the address, its range for the node and the assignment; nothing is written.
+     * PAR-IP6-01-neg, PAR-IP6-04: the server checks the address, its range for the node and the assignment; nothing is written.
      *
      * @param array<string, string> $fields
      */

@@ -18,7 +18,7 @@ final class V642Test extends DeviceTestCase
         return $this->db()->fetchAllAssociative('SELECT ip6, name, smokeping, nodemaster FROM ip6 WHERE id_devices = ? ORDER BY ip6', [$deviceId]);
     }
 
-    /** PAR-V642-01: the Tech-C picks a free pool address; the device gets the derived pair. */
+    /** PAR-V642-01, PAR-V642-02: the Tech-C picks a free pool address; the device gets the derived pair. */
     public function testTechContactCreatesAV642Device(): void
     {
         $path = self::path('v642', ['action' => 'insert', 'id_nodes' => 2]);
@@ -40,7 +40,7 @@ final class V642Test extends DeviceTestCase
         ], $this->pair($id));
     }
 
-    /** PAR-V642-01-neg: the limit is one v642 device per node; the form and the post say so and nothing changes. */
+    /** PAR-V642-05: the limit is one v642 device per node; the form and the post say so and nothing changes. */
     public function testLimitStopsASecondDevice(): void
     {
         $before = $this->state();
@@ -56,7 +56,7 @@ final class V642Test extends DeviceTestCase
         self::assertSame($before, $this->state());
     }
 
-    /** PAR-V642-01: an admin may go over the limit. */
+    /** PAR-V642-02, PAR-V642-05: an admin may go over the limit. */
     public function testAdminMayGoOverTheLimit(): void
     {
         $node = (int) $this->db()->fetchOne("SELECT insertnode(1, 'admin9', NULL, NULL, NULL, NULL, NULL, NULL, 'f')");
@@ -78,7 +78,7 @@ final class V642Test extends DeviceTestCase
         yield 'no address' => [''];
     }
 
-    /** PAR-V642-01-neg: the server checks that id_ips is a free v642 address. */
+    /** PAR-V642-02-neg: the server checks that id_ips is a free v642 address. */
     #[DataProvider('takenAddresses')]
     public function testOnlyAFreePoolAddressIsTaken(string $ipsId): void
     {
@@ -91,7 +91,7 @@ final class V642Test extends DeviceTestCase
         self::assertSame($before, $this->state());
     }
 
-    /** PAR-V642-01-neg: with an empty pool the form says so and cannot be sent. */
+    /** PAR-V642-01, PAR-V642-02-neg: with an empty pool the form says so and cannot be sent. */
     public function testEmptyPool(): void
     {
         $this->db()->executeStatement("UPDATE ips SET id_nodes = 4 WHERE usage = 'v642' AND id_devices IS NULL");
@@ -106,7 +106,7 @@ final class V642Test extends DeviceTestCase
         self::assertSame($before, $this->state());
     }
 
-    /** PAR-V642-02 case a: the same address changes the device in place; NodeMaster is loaded and saved (O-13). */
+    /** PAR-V642-03 case a: the same address changes the device in place; NodeMaster is loaded and saved (O-13). */
     public function testUpdateWithTheSameAddressKeepsTheDevice(): void
     {
         $this->db()->executeStatement('UPDATE devices SET nodemaster = true WHERE id = 4');
@@ -126,7 +126,7 @@ final class V642Test extends DeviceTestCase
         self::assertSame(['2a02:61:0:ee:0:ffff:b9c2:1401', '2a02:61:0:ee:1:ffff:b9c2:1401'], array_column($pair, 'ip6'));
     }
 
-    /** PAR-V642-02 case b: another address makes a new device; the old address goes back to the pool. */
+    /** PAR-V642-03 case b: another address makes a new device; the old address goes back to the pool. */
     public function testUpdateWithAnotherAddressRecreatesTheDevice(): void
     {
         $this->db()->executeStatement('UPDATE devices SET nodemaster = true WHERE id = 4');
@@ -145,7 +145,7 @@ final class V642Test extends DeviceTestCase
         self::assertSame([], $this->db()->fetchFirstColumn('SELECT id FROM ip6 WHERE id IN (4, 5)'));
     }
 
-    /** PAR-V642-02 case c (deviation A-5): with other IPv6 addresses on the device an address change stops; nothing changes. */
+    /** PAR-V642-03 case c (deviation A-5): with other IPv6 addresses on the device an address change stops; nothing changes. */
     public function testAddressChangeStopsWithOtherIpv6Addresses(): void
     {
         $this->db()->fetchOne("SELECT insertip6('d', 4, '2a02:61:0:ff::4', 'x', 't', 't', 't', NULL, NULL, NULL, NULL)");
@@ -159,7 +159,7 @@ final class V642Test extends DeviceTestCase
         self::assertSame($before, $this->state());
     }
 
-    /** PAR-V642-02-neg: a taken address or a main device gives no change. */
+    /** PAR-V642-03-neg: a taken address or a main device gives no change. */
     public function testUpdateRejectsTakenAddressesAndMainDevices(): void
     {
         $before = $this->state();
@@ -172,7 +172,7 @@ final class V642Test extends DeviceTestCase
         self::assertSame($before, $this->state());
     }
 
-    /** PAR-V642-03: delete removes the device and its pair; the address goes back to the pool. */
+    /** PAR-V642-04: delete removes the device and its pair; the address goes back to the pool. */
     public function testOwnerDeletesAV642Device(): void
     {
         $path = self::path('v642', ['action' => 'delete', 'id_nodes' => 1, 'id' => 4]);
@@ -188,7 +188,7 @@ final class V642Test extends DeviceTestCase
         self::assertNull($this->ip(4)['id_devices'] ?? null);
     }
 
-    /** PAR-V642-01-neg to PAR-V642-03-neg: foreign members get 403; nothing changes. */
+    /** PAR-V642-01-neg to PAR-V642-04-neg: foreign members get 403; nothing changes. */
     public function testForeignMemberIsDenied(): void
     {
         $before = $this->state();
