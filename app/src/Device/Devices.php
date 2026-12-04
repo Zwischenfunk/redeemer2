@@ -9,7 +9,6 @@ use App\Node\Node;
 use App\Node\NodeRules;
 use App\Node\Rejected;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception as DatabaseException;
 
 /**
  * Create, change, delete and move main devices and v642 devices through the unchanged database routines.
@@ -20,6 +19,8 @@ final readonly class Devices
 {
     /** MAX_642 of the legacy config: v642 devices per node. Admins may add more on nodes they manage. */
     public const MAX_V642 = 1;
+    /** The message when a node has MAX_V642 v642 devices already and the actor is no admin. */
+    public const V642_LIMIT = 'Dieser Node hat bereits die maximale Anzahl an v642-Adresse angelegt.';
     /** Key of the transaction lock that serialises the routines that take an IPv4 address from a pool. */
     private const POOL_LOCK = 642_000_009;
 
@@ -40,11 +41,11 @@ final readonly class Devices
     {
         $values = DeviceRules::device($input);
         // Locks the node, checks the rights and writes in one transaction.
-        $this->write(function () use ($actor, $nodeId, $values): void {
+        $this->access->write(function () use ($actor, $nodeId, $values): void {
             $this->access->nodes($actor, $nodeId);
             $this->db->executeQuery('SELECT pg_advisory_xact_lock(?)', [self::POOL_LOCK]);
             $this->db->fetchOne('SELECT insertdevice(?, ?, ?, ?, ?, ?, ?)', [
-                $nodeId, $values['name'], $values['antenna'], $values['hardware'], $values['ssid'], $values['mac'], self::flag($values['smokeping']),
+                $nodeId, $values['name'], $values['antenna'], $values['hardware'], $values['ssid'], $values['mac'], DeviceRules::flag($values['smokeping']),
             ]);
         });
     }
@@ -62,11 +63,11 @@ final readonly class Devices
     {
         $values = DeviceRules::device($input);
         // Locks the node, checks the rights and writes in one transaction.
-        $this->write(function () use ($actor, $id, $values, $input): void {
+        $this->access->write(function () use ($actor, $id, $values, $input): void {
             $this->access->device($actor, $id, false, lock: true);
             $this->db->executeStatement('SELECT updatedevice(?, ?, ?, ?, ?, ?, ?, ?)', [
                 $id, $values['name'], $values['antenna'], $values['hardware'], $values['ssid'], $values['mac'],
-                self::flag($values['smokeping']), self::flag(NodeRules::checked($input['nodemaster'] ?? null)),
+                DeviceRules::flag($values['smokeping']), DeviceRules::flag(NodeRules::checked($input['nodemaster'] ?? null)),
             ]);
         });
     }
@@ -81,7 +82,7 @@ final readonly class Devices
     public function delete(Actor $actor, int $id): Device
     {
         // Locks the node, checks the rights and writes in one transaction.
-        return $this->write(function () use ($actor, $id): Device {
+        return $this->access->write(function () use ($actor, $id): Device {
             [$device] = $this->access->device($actor, $id, false, lock: true);
             $this->db->executeStatement('UPDATE ip6 SET id_devices = NULL, id_nodes = ? WHERE id_devices = ?', [$device->nodeId, $id]);
             $this->db->executeStatement('SELECT deletedevice(?)', [$id]);
@@ -106,10 +107,10 @@ final readonly class Devices
     public function move(Actor $actor, int $id, array $input): array
     {
         [$device] = $this->access->device($actor, $id, false);
-        $targetId = self::target($input, $device->nodeId);
+        $targetId = DeviceRules::target($input, $device->nodeId);
 
         // Locks the node, checks the rights and writes in one transaction.
-        return $this->write(function () use ($actor, $id, $device, $targetId): array {
+        return $this->access->write(function () use ($actor, $id, $device, $targetId): array {
             $nodes = $this->access->nodes($actor, $device->nodeId, $targetId);
             $this->access->deviceOn($id, false, $device->nodeId, lock: true);
             foreach ($this->db->fetchFirstColumn('SELECT ip6 FROM ip6 WHERE id_devices = ? ORDER BY id FOR UPDATE', [$id]) as $address) {
@@ -137,15 +138,15 @@ final readonly class Devices
     {
         $values = self::v642($input);
         // Locks the node, checks the rights and writes in one transaction.
-        $this->write(function () use ($actor, $nodeId, $values): void {
+        $this->access->write(function () use ($actor, $nodeId, $values): void {
             $this->access->nodes($actor, $nodeId);
             if (!$this->mayAddV642($actor, $nodeId)) {
-                throw new Rejected('Dieser Node hat bereits die maximale Anzahl an v642-Adresse angelegt.');
+                throw new Rejected(self::V642_LIMIT);
             }
             $this->db->executeQuery('SELECT pg_advisory_xact_lock(?)', [self::POOL_LOCK]);
             $this->assertFree($values['id_ips']);
             $this->db->fetchOne('SELECT insertv642(?, ?, ?, ?, ?, ?)', [
-                $nodeId, $values['id_ips'], $values['name'], self::flag($values['smokeping']), self::flag($values['dns_forward']), self::flag($values['dns_reverse']),
+                $nodeId, $values['id_ips'], $values['name'], DeviceRules::flag($values['smokeping']), DeviceRules::flag($values['dns_forward']), DeviceRules::flag($values['dns_reverse']),
             ]);
         });
     }
@@ -179,7 +180,7 @@ final readonly class Devices
         $values = self::v642($input);
 
         // Locks the node, checks the rights and writes in one transaction.
-        return $this->write(function () use ($actor, $id, $values, $input): int {
+        return $this->access->write(function () use ($actor, $id, $values, $input): int {
             [$device] = $this->access->device($actor, $id, true, lock: true);
             if ($values['id_ips'] !== $device->ipsId) {
                 $this->db->executeQuery('SELECT pg_advisory_xact_lock(?)', [self::POOL_LOCK]);
@@ -190,8 +191,8 @@ final readonly class Devices
                 }
             }
             $this->db->executeStatement('SELECT updatev642(?, ?, ?, ?, ?, ?, ?)', [
-                $id, $values['id_ips'], $values['name'], self::flag($values['smokeping']), self::flag($values['dns_forward']),
-                self::flag($values['dns_reverse']), self::flag(NodeRules::checked($input['nodemaster'] ?? null)),
+                $id, $values['id_ips'], $values['name'], DeviceRules::flag($values['smokeping']), DeviceRules::flag($values['dns_forward']),
+                DeviceRules::flag($values['dns_reverse']), DeviceRules::flag(NodeRules::checked($input['nodemaster'] ?? null)),
             ]);
 
             return (int) $this->db->fetchOne('SELECT id_devices FROM ips WHERE id = ?', [$values['id_ips']]);
@@ -208,29 +209,12 @@ final readonly class Devices
     public function deleteV642(Actor $actor, int $id): Device
     {
         // Locks the node, checks the rights and writes in one transaction.
-        return $this->write(function () use ($actor, $id): Device {
+        return $this->access->write(function () use ($actor, $id): Device {
             [$device] = $this->access->device($actor, $id, true, lock: true);
             $this->db->executeStatement('SELECT deletev642(?)', [$id]);
 
             return $device;
         });
-    }
-
-    /**
-     * The target node of a move: a real node other than the source.
-     *
-     * @param array<string, mixed> $input
-     *
-     * @throws Rejected
-     */
-    public static function target(array $input, int $sourceId): int
-    {
-        $targetId = DeviceRules::id($input, 'id_nodes');
-        if (null === $targetId) {
-            throw Rejected::fields(['id_nodes' => 'Bitte einen Node wählen.']);
-        }
-
-        return $targetId === $sourceId ? throw Rejected::fields(['id_nodes' => 'Der Eintrag ist schon auf diesem Node. Bitte einen anderen Node wählen.']) : $targetId;
     }
 
     /**
@@ -244,8 +228,9 @@ final readonly class Devices
     {
         $errors = [];
         $name = DeviceRules::text($input, 'name') ?? '';
-        if (1 !== preg_match(NodeRules::NAME, $name)) {
-            $errors['name'] = 'Name: 1 bis 25 Zeichen aus a-z, 0-9 und Bindestrich, nicht am Anfang oder Ende.';
+        $nameError = DeviceRules::nameError($name);
+        if (null !== $nameError) {
+            $errors['name'] = $nameError;
         }
         $ipsId = DeviceRules::id($input, 'id_ips');
         if (null === $ipsId) {
@@ -271,29 +256,5 @@ final readonly class Devices
         if (!$free) {
             throw Rejected::fields(['id_ips' => 'Diese IPv4-Adresse ist keine freie v642-Adresse.']);
         }
-    }
-
-    /**
-     * Runs the write in one transaction. Known database errors become Rejected; the transaction is rolled back.
-     *
-     * @template T
-     *
-     * @param \Closure(): T $write
-     *
-     * @return T
-     */
-    private function write(\Closure $write): mixed
-    {
-        try {
-            return $this->db->transactional($write);
-        } catch (DatabaseException $exception) {
-            throw DeviceRules::rejection($exception) ?? $exception;
-        }
-    }
-
-    /** A boolean argument as PostgreSQL text; an untyped PHP false binds as an empty string. */
-    public static function flag(bool $value): string
-    {
-        return $value ? 't' : 'f';
     }
 }

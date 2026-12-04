@@ -9,6 +9,7 @@ use App\Node\Node;
 use App\Node\NodeAccess;
 use App\Node\Rejected;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception as DatabaseException;
 
 /**
  * The way to a device or an IPv6 address through the rights on its node (NodeAccess).
@@ -135,6 +136,25 @@ final readonly class DeviceAccess
         }
 
         return $nodes;
+    }
+
+    /**
+     * Runs a write in one transaction. Known database errors become Rejected (DeviceRules::rejection); the transaction
+     * is rolled back.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $write
+     *
+     * @return T
+     */
+    public function write(\Closure $write): mixed
+    {
+        try {
+            return $this->db->transactional($write);
+        } catch (DatabaseException $exception) {
+            throw DeviceRules::rejection($exception) ?? $exception;
+        }
     }
 
     /** @throws NotFound */

@@ -30,13 +30,14 @@ final readonly class DeviceQueries
     }
 
     /**
-     * The IPv6 addresses of a node: those on the node, then those on its devices. v642_pair marks the derived pair.
+     * The IPv6 addresses of a node: those on the node, then those on its devices. v642_pair marks the derived pair;
+     * movable marks an address that may move to another node (DeviceRules::movable).
      *
      * @return list<array<string, mixed>>
      */
     public function addresses(int $nodeId): array
     {
-        return $this->db->fetchAllAssociative(
+        $rows = $this->db->fetchAllAssociative(
             'SELECT i.*, d.name AS device, coalesce(i.name, d.name) AS label, coalesce(s.usage, \'main\') AS usage,
                     '.DeviceAccess::V642_PAIR.' AS v642_pair, '.sprintf(self::ONLINE, 'i').'
                FROM ip6 i LEFT JOIN devices d ON d.id = i.id_devices LEFT JOIN ips s ON s.id_devices = d.id
@@ -44,6 +45,9 @@ final readonly class DeviceQueries
               ORDER BY usage, lower(coalesce(i.name, d.name)), i.id',
             ['node' => $nodeId],
         );
+
+        // Adds whether the move link shows: only an address that may leave its node.
+        return array_map(static fn (array $row): array => $row + ['movable' => DeviceRules::movable((string) $row['ip6'])], $rows);
     }
 
     /**
@@ -58,7 +62,7 @@ final readonly class DeviceQueries
             ['member' => $memberId],
         );
 
-        return array_map(strval(...), array_combine(array_map(intval(...), array_keys($rows)), $rows));
+        return self::byId($rows);
     }
 
     /**
@@ -74,7 +78,7 @@ final readonly class DeviceQueries
             [$nodeId],
         );
 
-        return array_map(strval(...), array_combine(array_map(intval(...), array_keys($rows)), $rows));
+        return self::byId($rows);
     }
 
     /**
@@ -88,7 +92,7 @@ final readonly class DeviceQueries
             "SELECT id, ip FROM ips WHERE usage = 'v642' AND id_nodes IS NULL AND id_devices IS NULL AND id_members IS NULL ORDER BY random() LIMIT 5",
         );
 
-        return array_map(strval(...), array_combine(array_map(intval(...), array_keys($rows)), $rows));
+        return self::byId($rows);
     }
 
     /**
@@ -101,5 +105,15 @@ final readonly class DeviceQueries
         $row = $this->db->fetchAssociative('SELECT dns_forward, dns_reverse FROM ip6 WHERE id_devices = ? ORDER BY dns_forward DESC, id LIMIT 1', [$deviceId]);
 
         return ['dns_forward' => (bool) ($row['dns_forward'] ?? true), 'dns_reverse' => (bool) ($row['dns_reverse'] ?? true)];
+    }
+
+    /**
+     * @param array<mixed, mixed> $rows values by id, as fetchAllKeyValue gives them
+     *
+     * @return array<int, string>
+     */
+    private static function byId(array $rows): array
+    {
+        return array_map(strval(...), array_combine(array_map(intval(...), array_keys($rows)), $rows));
     }
 }

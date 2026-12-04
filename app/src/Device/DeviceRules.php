@@ -34,8 +34,9 @@ final class DeviceRules
     {
         $errors = [];
         $values = ['name' => self::text($input, 'name') ?? '', 'smokeping' => NodeRules::checked($input['smokeping'] ?? null)];
-        if (1 !== preg_match(NodeRules::NAME, $values['name'])) {
-            $errors['name'] = 'Name: 1 bis 25 Zeichen aus a-z, 0-9 und Bindestrich, nicht am Anfang oder Ende.';
+        $nameError = self::nameError($values['name']);
+        if (null !== $nameError) {
+            $errors['name'] = $nameError;
         }
         foreach (['antenna', 'hardware', 'ssid'] as $field) {
             $values[$field] = self::text($input, $field);
@@ -53,6 +54,12 @@ final class DeviceRules
         }
 
         return [] === $errors ? $values : throw Rejected::fields($errors);
+    }
+
+    /** The error text for a device name that NodeRules::NAME does not allow, else NULL. */
+    public static function nameError(string $name): ?string
+    {
+        return 1 === preg_match(NodeRules::NAME, $name) ? null : 'Name: 1 bis 25 Zeichen aus a-z, 0-9 und Bindestrich, nicht am Anfang oder Ende.';
     }
 
     /**
@@ -105,6 +112,29 @@ final class DeviceRules
         }
 
         return sprintf('IPv6-Adresse (%s | %d) nicht erlaubt', $address, $nodeId);
+    }
+
+    /**
+     * The target node of a move: a real node other than the source.
+     *
+     * @param array<string, mixed> $input
+     *
+     * @throws Rejected
+     */
+    public static function target(array $input, int $sourceId): int
+    {
+        $targetId = self::id($input, 'id_nodes');
+        if (null === $targetId) {
+            throw Rejected::fields(['id_nodes' => 'Bitte einen Node wählen.']);
+        }
+
+        return $targetId === $sourceId ? throw Rejected::fields(['id_nodes' => 'Der Eintrag ist schon auf diesem Node. Bitte einen anderen Node wählen.']) : $targetId;
+    }
+
+    /** A boolean argument as PostgreSQL text; an untyped PHP false binds as an empty string. */
+    public static function flag(bool $value): string
+    {
+        return $value ? 't' : 'f';
     }
 
     /** A user block address of a node stays on its node; only addresses from 2a02:61:0: may move (legacy list). */

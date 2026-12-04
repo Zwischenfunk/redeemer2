@@ -37,7 +37,8 @@ final readonly class Device
         return 'v642' === $this->usage;
     }
 
-    private static function optional(mixed $value): ?string
+    /** A nullable column as text. */
+    public static function optional(mixed $value): ?string
     {
         return null === $value ? null : (string) $value;
     }

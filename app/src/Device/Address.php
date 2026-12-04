@@ -31,7 +31,7 @@ final readonly class Address
     {
         return new self(
             (int) $row['id'], (string) $row['ip6'], (int) $row['node_id'], null === $row['id_devices'] ? null : (int) $row['id_devices'],
-            self::optional($row['name']), self::optional($row['antenna']), self::optional($row['hardware']), self::optional($row['ssid']), self::optional($row['mac']),
+            Device::optional($row['name']), Device::optional($row['antenna']), Device::optional($row['hardware']), Device::optional($row['ssid']), Device::optional($row['mac']),
             (bool) $row['smokeping'], (bool) $row['dns_forward'], (bool) $row['dns_reverse'], (bool) $row['nodemaster'], (bool) $row['v642_pair'],
         );
     }
@@ -40,10 +40,5 @@ final readonly class Address
     public function assignment(): string
     {
         return null === $this->deviceId ? 'n-'.$this->nodeId : 'd-'.$this->deviceId;
-    }
-
-    private static function optional(mixed $value): ?string
-    {
-        return null === $value ? null : (string) $value;
     }
 }

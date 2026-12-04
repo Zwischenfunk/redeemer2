@@ -149,7 +149,7 @@ final readonly class DevicePages
             ? [null, $this->nodes->managed($actor, $this->id($request, 'id_nodes'))]
             : $this->access->device($actor, $this->id($request, 'id'), true);
         if (null === $device && !$this->devices->mayAddV642($actor, $node->id)) {
-            throw new Rejected('Dieser Node hat bereits die maximale Anzahl an v642-Adresse angelegt.');
+            throw new Rejected(Devices::V642_LIMIT);
         }
         // Renders the form with the given values and the errors of a rejected post.
         $render = fn (array $values, ?Rejected $rejected = null): Response => $this->form('v642', $node, $device, $values, $rejected, [
@@ -288,7 +288,7 @@ final readonly class DevicePages
     {
         $values = [];
         foreach (self::TEXT_FIELDS as $field) {
-            $values[$field] = is_string($post[$field] ?? null) ? trim($post[$field]) : '';
+            $values[$field] = DeviceRules::text($post, $field) ?? '';
         }
         foreach (['smokeping', 'dns_forward', 'dns_reverse', 'nodemaster'] as $field) {
             $values[$field] = NodeRules::checked($post[$field] ?? null);

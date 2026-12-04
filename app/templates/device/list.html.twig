@@ -66,7 +66,7 @@
                         <td>-</td><td>-</td>
                     {% else %}
                         <td>{{ _self.link('ip6', 'delete', node, address.id, 'Löschen') }}</td>
-                        <td>{% if movable and address.ip6 matches '/^2a02:61:0:/i' %}{{ _self.link('devices', 'move6', node, address.id, 'Verschieben') }}{% else %}-{% endif %}</td>
+                        <td>{% if movable and address.movable %}{{ _self.link('devices', 'move6', node, address.id, 'Verschieben') }}{% else %}-{% endif %}</td>
                     {% endif %}
                 </tr>
             {% endfor %}

@@ -9,7 +9,6 @@ use App\Node\Node;
 use App\Node\NodeRules;
 use App\Node\Rejected;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception as DatabaseException;
 
 /**
  * Create, change, delete and move IPv6 addresses through the unchanged database routines.
@@ -35,7 +34,7 @@ final readonly class Addresses
     public function create(Actor $actor, int $nodeId, array $input): void
     {
         // Locks the node, checks the rights and writes in one transaction.
-        $this->write(function () use ($actor, $nodeId, $input): void {
+        $this->access->write(function () use ($actor, $nodeId, $input): void {
             $this->access->nodes($actor, $nodeId);
             [$what, $thisId, $values] = $this->validated($nodeId, null, $input);
             $address = DeviceRules::ip6(DeviceRules::text($input, 'ip6') ?? '');
@@ -44,8 +43,8 @@ final readonly class Addresses
                 throw Rejected::fields(['ip6' => $error ?? '']);
             }
             $this->db->fetchOne('SELECT insertip6(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
-                $what, $thisId, $address, $values['name'], Devices::flag($values['smokeping']),
-                Devices::flag(NodeRules::checked($input['dns_forward'] ?? null)), Devices::flag(NodeRules::checked($input['dns_reverse'] ?? null)),
+                $what, $thisId, $address, $values['name'], DeviceRules::flag($values['smokeping']),
+                DeviceRules::flag(NodeRules::checked($input['dns_forward'] ?? null)), DeviceRules::flag(NodeRules::checked($input['dns_reverse'] ?? null)),
                 $values['antenna'], $values['hardware'], $values['ssid'], $values['mac'],
             ]);
         });
@@ -63,7 +62,7 @@ final readonly class Addresses
     public function update(Actor $actor, int $id, array $input): void
     {
         // Locks the node, checks the rights and writes in one transaction.
-        $this->write(function () use ($actor, $id, $input): void {
+        $this->access->write(function () use ($actor, $id, $input): void {
             [$address] = $this->editable($actor, $id, lock: true);
             $posted = DeviceRules::text($input, 'ip6');
             if (null !== $posted && DeviceRules::ip6($posted) !== DeviceRules::ip6($address->ip6)) {
@@ -71,9 +70,9 @@ final readonly class Addresses
             }
             [$what, $thisId, $values] = $this->validated($address->nodeId, $address, $input);
             $this->db->executeStatement('SELECT updateip6(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
-                $id, 'n' === $what ? $thisId : null, 'd' === $what ? $thisId : null, $address->ip6, $values['name'], Devices::flag($values['smokeping']),
-                Devices::flag(NodeRules::checked($input['dns_forward'] ?? null)), Devices::flag(NodeRules::checked($input['dns_reverse'] ?? null)),
-                $values['antenna'], $values['hardware'], $values['ssid'], $values['mac'], Devices::flag(NodeRules::checked($input['nodemaster'] ?? null)),
+                $id, 'n' === $what ? $thisId : null, 'd' === $what ? $thisId : null, $address->ip6, $values['name'], DeviceRules::flag($values['smokeping']),
+                DeviceRules::flag(NodeRules::checked($input['dns_forward'] ?? null)), DeviceRules::flag(NodeRules::checked($input['dns_reverse'] ?? null)),
+                $values['antenna'], $values['hardware'], $values['ssid'], $values['mac'], DeviceRules::flag(NodeRules::checked($input['nodemaster'] ?? null)),
             ]);
         });
     }
@@ -88,7 +87,7 @@ final readonly class Addresses
     public function delete(Actor $actor, int $id): Address
     {
         // Locks the node, checks the rights and writes in one transaction.
-        return $this->write(function () use ($actor, $id): Address {
+        return $this->access->write(function () use ($actor, $id): Address {
             [$address] = $this->editable($actor, $id, lock: true);
             $this->db->executeStatement('SELECT deleteip6(?)', [$id]);
 
@@ -111,10 +110,10 @@ final readonly class Addresses
     public function move(Actor $actor, int $id, array $input): array
     {
         [$address] = $this->editable($actor, $id);
-        $targetId = Devices::target($input, $address->nodeId);
+        $targetId = DeviceRules::target($input, $address->nodeId);
 
         // Locks the node, checks the rights and writes in one transaction.
-        return $this->write(function () use ($actor, $id, $address, $targetId): array {
+        return $this->access->write(function () use ($actor, $id, $address, $targetId): array {
             $nodes = $this->access->nodes($actor, $address->nodeId, $targetId);
             if ($this->access->addressOn($id, $address->nodeId, lock: true)->v642Pair) {
                 throw new NotFound();
@@ -168,21 +167,5 @@ final readonly class Addresses
         }
 
         return ['d', $device->id, DeviceRules::device(['name' => $device->name] + $input)];
-    }
-
-    /**
-     * @template T
-     *
-     * @param \Closure(): T $write
-     *
-     * @return T
-     */
-    private function write(\Closure $write): mixed
-    {
-        try {
-            return $this->db->transactional($write);
-        } catch (DatabaseException $exception) {
-            throw DeviceRules::rejection($exception) ?? $exception;
-        }
     }
 }
